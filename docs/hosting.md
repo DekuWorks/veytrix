@@ -93,8 +93,6 @@ Railway creates Postgres 18. CI and Compose use 16, and the tests pass on both.
 
   Run it in the folder that is linked to the Veytrix project. It prints how many failed attempts it removed. It does not change your login or end a session, and the limits stay on, so a stranger who keeps trying can lock it again. The first time, Railway asks to register an SSH key. This only works while the api service is running.
 
-> > > > > > > 85ceacd (Explain signing in and clearing a lockout)
-
 - **Lost phone or password:** run the script again and replace both values. Every session ends.
 - **Suspected break-in:** remove the web domain first, then replace the login values and the keys.
 - **Chat says the AI budget is used up:** the API process allows 6 Claude replies, then answers from stored records until it restarts. The worker has its own limit of 12 calls and $0.12 a day.
