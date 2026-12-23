@@ -50,10 +50,11 @@ export function LoginPage({ onSignedIn }: LoginPageProps) {
           <h1 className="vx-title">Sign in</h1>
           <p className="vx-copy">Private paper-trading desk for one owner.</p>
         </div>
+        {/* iPhone Safari zooms the page when a field under 16px is tapped, so these use text-base. */}
         <label className="grid gap-1 text-sm">
           Password
           <input
-            className="vx-field"
+            className="vx-field text-base"
             type="password"
             name="password"
             autoComplete="current-password"
@@ -66,7 +67,7 @@ export function LoginPage({ onSignedIn }: LoginPageProps) {
         <label className="grid gap-1 text-sm">
           Authenticator code
           <input
-            className="vx-field font-mono"
+            className="vx-field font-mono text-base"
             name="code"
             autoComplete="one-time-code"
             inputMode="numeric"
