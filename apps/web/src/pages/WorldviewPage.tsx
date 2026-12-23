@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { HOSTED_BUILD } from "../api/base";
 import { LAYERS, USGS_FEED, readQuakes, type LayerId, type Quake } from "../worldview/layers";
 import { project } from "../worldview/project";
 
@@ -155,11 +156,14 @@ export function WorldviewPage() {
   return (
     <div className="vx-page">
       <header>
-        <p className="vx-kicker">Local research</p>
+        <p className="vx-kicker">{HOSTED_BUILD ? "Private research" : "Local research"}</p>
         <h1 className="vx-title">Worldview</h1>
         <p className="vx-lede">
-          A local research globe for Astra (RESEARCH-01) and Roads (SUPERVISOR-01). This page is local-only and not
-          authenticated, like the rest of Veytrix. Notes are not stored. No order is sent.
+          A {HOSTED_BUILD ? "private" : "local"} research globe for Astra (RESEARCH-01) and Roads (SUPERVISOR-01).{" "}
+          {HOSTED_BUILD
+            ? "This page is behind the owner sign-in, like the rest of Veytrix."
+            : "This page is local-only and not authenticated, like the rest of Veytrix."}{" "}
+          Notes are not stored. No order is sent.
         </p>
       </header>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">

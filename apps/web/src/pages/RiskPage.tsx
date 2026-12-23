@@ -7,6 +7,7 @@ import {
   type SizeResponse,
   type TickerResponse,
 } from "../api/types";
+import { DATABASE, WHERE } from "../content";
 import { printStatus } from "../market/freshness";
 import { spreadLine } from "../market/spread";
 import { plannedRiskPercentLine } from "../paper/plannedRisk";
@@ -144,7 +145,7 @@ export function RiskPage() {
         setRecordNote("Refusing to keep a row that claims execution is permitted. No order was submitted.");
         return;
       }
-      setRecordNote("Recorded on this machine. No order is sent.");
+      setRecordNote(`Recorded ${WHERE}. No order is sent.`);
     } catch (caught) {
       if (caught instanceof ApiError) {
         setRecordNote(
@@ -376,7 +377,7 @@ export function RiskPage() {
             Record paper position
           </button>
           <p className="text-sm text-muted">
-            Saves this paper size in the local database. It is not a fill. No order is sent.
+            Saves this paper size in {DATABASE}. It is not a fill. No order is sent.
           </p>
           {recordNote ? <p className="text-sm">{recordNote}</p> : null}
         </div>

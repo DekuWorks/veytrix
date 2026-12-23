@@ -1,3 +1,16 @@
+import { HOSTED_BUILD } from "./api/base";
+
+/**
+ * Where records live. Fixed text uses this. Anything that states the running mode
+ * reads it from the API instead.
+ */
+export const WHERE = HOSTED_BUILD ? "on the private Veytrix server" : "on this machine";
+export const DATABASE = HOSTED_BUILD ? "the private Veytrix database" : "the local database";
+
+export const RUNNER_NOTICE = HOSTED_BUILD
+  ? "Orders are placed only by the MAC-01 scheduled runner, never from this page."
+  : "Orders are placed only by the scheduled runner on this machine.";
+
 export const AUTH_NOTICE =
   "Authentication is not configured. This local app is not an access control.";
 

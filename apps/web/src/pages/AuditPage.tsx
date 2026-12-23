@@ -9,8 +9,9 @@ import {
   type PaperSizeJournalEntry,
   type PaperSizeJournalListResponse,
 } from "../api/types";
+import { WHERE } from "../content";
 
-const JOURNAL_HEADER = "Paper size journal on this machine. No order is sent.";
+const JOURNAL_HEADER = `Paper size journal ${WHERE}. No order is sent.`;
 const JOURNAL_EMPTY = "No paper sizes recorded yet.";
 const JOURNAL_UNAVAILABLE = "Paper size journal is unavailable. No size was invented.";
 const LOG_HEADER = "Local audit log. No order is sent.";
@@ -175,7 +176,7 @@ export function AuditPage() {
       <div>
         <h1 className="vx-title">Audit</h1>
         <p className="vx-lede">
-          This page reads the local diagnostics probe. It does not size a position. No order is
+          This page reads the API diagnostics probe. It does not size a position. No order is
           sent.
         </p>
       </div>

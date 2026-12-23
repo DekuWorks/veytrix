@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HOSTED_BUILD } from "../api/base";
 import { apiDelete, apiGet } from "../api/client";
 import {
   COINBASE_PRODUCTS,
@@ -7,6 +8,7 @@ import {
   type PaperPositionResponse,
   type TickerResponse,
 } from "../api/types";
+import { DATABASE, WHERE } from "../content";
 import { printStatus } from "../market/freshness";
 import {
   distanceToStop,
@@ -174,7 +176,7 @@ export function PortfolioPage() {
       <div>
         <h1 className="vx-title">Portfolio</h1>
         <p className="vx-lede">
-          Paper records stored in the local database on this machine. Each row is a saved size, not a
+          Paper records stored in {HOSTED_BUILD ? DATABASE : `${DATABASE} ${WHERE}`}. Each row is a saved size, not a
           fill and not a brokerage position. No order is sent.
         </p>
       </div>

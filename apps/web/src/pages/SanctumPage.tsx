@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { HOSTED_BUILD } from "../api/base";
 import { apiGet, apiPost } from "../api/client";
 import {
   type AgentCode,
@@ -158,6 +159,7 @@ export function SanctumPage() {
   const [logs, setLogs] = useState<SanctumLog[]>([]);
   const [health, setHealth] = useState<string>("unread");
   const [claude, setClaude] = useState("disconnected");
+  const [mode, setMode] = useState("unknown");
   const [speechOrigin, setSpeechOrigin] = useState("simulated");
   const [clock, setClock] = useState("");
   const [boardroom, setBoardroom] = useState(() => nextBoardroom(new Date()));
@@ -288,6 +290,13 @@ export function SanctumPage() {
           setSpeechOrigin("simulated");
         }
       });
+    void apiGet<{ runtime_mode?: unknown }>("/api/v1/providers/posture")
+      .then((body) => {
+        if (!cancelled && (body.runtime_mode === "development" || body.runtime_mode === "paper")) {
+          setMode(body.runtime_mode);
+        }
+      })
+      .catch(() => undefined);
     void apiGet<{ personas?: Record<string, string> }>("/api/v1/inference/posture")
       .then((body) => {
         if (!cancelled && body.personas) {
@@ -678,7 +687,7 @@ export function SanctumPage() {
           <section className="sx-block" aria-label="Environment">
             <h2>Environment</h2>
             <ul className="sx-zones">
-              <li className="sx-zone">Mode: development</li>
+              <li className="sx-zone">Mode: {mode}</li>
               <li className="sx-zone">Model speech: {speechOrigin}</li>
               <li className="sx-zone">Claude: {claude}</li>
               <li className="sx-zone">Orders: simulated</li>
@@ -697,7 +706,7 @@ export function SanctumPage() {
                   : comms.realtime === "connected"
                     ? "Stored messages only. Realtime doorbell connected."
                     : "Stored messages only. Realtime is not connected; polling."
-                : "Conversation API unavailable. Restart the API from this branch."}
+                : `Conversation API unavailable. ${HOSTED_BUILD ? "No message was invented." : "Restart the API from this branch."}`}
             </p>
           </section>
           <section className="sx-block">

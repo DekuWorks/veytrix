@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError, apiGet } from "../api/client";
 import {
   COINBASE_PRODUCTS,
+  isKnownAccess,
   type BarsResponse,
   type CoinbaseProduct,
   type DiagnosticsResponse,
@@ -24,6 +25,32 @@ import {
   unrealisedDifference,
   unrealisedPercentLine,
 } from "../paper/positions";
+
+type BuildPosture = { lede: string; auth: string; authDetail: string };
+
+/** Describe the mode the API reports. Without an answer, claim neither. */
+function buildPosture(probe: Probe): BuildPosture {
+  if (probe.status === "ready" && isKnownAccess(probe.diagnostics)) {
+    return probe.diagnostics.env === "hosted"
+      ? {
+          lede: "Hosted paper build.",
+          auth: "Login on",
+          authDetail: "The owner login is on. It needs a password and an authenticator code.",
+        }
+      : {
+          lede: "Local posture for this build.",
+          auth: "Not configured",
+          authDetail: "Loopback binding is not a login.",
+        };
+  }
+  return probe.status === "loading"
+    ? { lede: "Checking which build this is.", auth: "Checking", authDetail: "Waiting for the API." }
+    : {
+        lede: "The state of this build is unknown.",
+        auth: "Unknown",
+        authDetail: "The API did not report it. No status was invented.",
+      };
+}
 
 type Probe =
   | { status: "loading" }
@@ -373,13 +400,14 @@ export function OverviewPage() {
   const positions = book.status === "ready" ? book.positions : [];
   const figures = positions.map((position) => rowFigures(position, quotes[position.symbol]));
   const now = Date.now();
+  const posture = buildPosture(probe);
 
   return (
     <div className="vx-page">
       <div>
         <h1 className="vx-title">Overview</h1>
         <p className="vx-lede">
-          Local posture for this build. The cards below describe the code that is running, not a
+          {posture.lede} The cards below describe the code that is running, not a
           live brokerage account.
         </p>
       </div>
@@ -390,7 +418,7 @@ export function OverviewPage() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard label="Orders" value="Not sent" detail="No broker is connected." />
           <KpiCard label="Live broker" value="Disabled" detail="The API refuses to boot if enabled." />
-          <KpiCard label="Authentication" value="Not configured" detail="Loopback binding is not a login." />
+          <KpiCard label="Authentication" value={posture.auth} detail={posture.authDetail} />
         </div>
       </section>
       <section aria-labelledby="live-prints">
@@ -479,7 +507,7 @@ export function OverviewPage() {
         <h2 id="api-probe" className="vx-section-title">
           API probe
         </h2>
-        {probe.status === "loading" ? <p className="mt-3 text-sm text-muted">Checking the local API.</p> : null}
+        {probe.status === "loading" ? <p className="mt-3 text-sm text-muted">Checking the API.</p> : null}
         {probe.status === "error" ? (
           <p className="vx-alert mt-3" role="alert">
             API probe failed. No status was invented.

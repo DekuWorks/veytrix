@@ -92,7 +92,7 @@ export function LiveGatePage() {
         <h1 className="vx-title">Live gate</h1>
         <p className="vx-lede">
           Eight conditions have to hold before the MAC-01 CLI can send a live order. This page
-          only reads the local config. It cannot turn a condition on.
+          only reads the config file. It cannot turn a condition on.
         </p>
       </div>
       {state.status === "loading" ? <p className="text-sm text-muted">Loading live-gate evidence.</p> : null}
