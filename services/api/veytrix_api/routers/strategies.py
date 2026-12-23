@@ -172,7 +172,7 @@ def resume(db: Session = Depends(get_db)) -> Mac01StatusResponse:
 
 @router.post("/kill-switch", response_model=Mac01StatusResponse)
 def engage_kill_switch(db: Session = Depends(get_db)) -> Mac01StatusResponse:
-    """Engage only. Releasing the kill switch needs the CLI on this machine."""
+    """Engage only. Releasing the kill switch needs the MAC-01 CLI."""
 
     return _set_flags(db, kill_switch=True)
 

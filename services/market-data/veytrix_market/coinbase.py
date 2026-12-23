@@ -25,7 +25,10 @@ PRODUCTS: dict[ProductId, str] = {
     "SOL-USD": "Solana / US dollar",
 }
 EXCHANGE_ORIGIN = "https://api.exchange.coinbase.com"
-USER_AGENT = "Veytrix personal research (local display; not redistributed)"
+USER_AGENT = "Veytrix personal research (personal display; not redistributed)"
+# Who may see a price. Both are one person. Neither allows redistribution.
+LOCAL_AUDIENCE = "on this machine only"
+HOSTED_AUDIENCE = "for the signed-in owner only"
 CALENDAR_NOTE = "Coinbase daily buckets start at 00:00 UTC. This is not an equity session calendar."
 MINUTE_CALENDAR_NOTE = (
     "Each bar is one Coinbase minute, starting on the minute in UTC. "
@@ -68,29 +71,29 @@ CANDLES_URL = candles_url(PRODUCT_ID)
 TICKER_URL = ticker_url(PRODUCT_ID)
 
 
-def daily_disclaimer(product_id: str) -> str:
+def daily_disclaimer(product_id: str, audience: str = LOCAL_AUDIENCE) -> str:
     product = require_product(product_id)
     return (
         f"{product} daily candles from the Coinbase Exchange public market-data API. "
-        "Personal research display on this machine only. Not a consolidated quote, "
+        f"Personal research display {audience}. Not a consolidated quote, "
         "not redistributed, and not investment advice. No order is sent."
     )
 
 
-def ticker_disclaimer(product_id: str) -> str:
+def ticker_disclaimer(product_id: str, audience: str = LOCAL_AUDIENCE) -> str:
     product = require_product(product_id)
     return (
         f"Live {product} last trade from the Coinbase Exchange public ticker. "
-        "Personal display on this machine only. Not a consolidated quote, "
+        f"Personal display {audience}. Not a consolidated quote, "
         "not redistributed, and not investment advice. No order is sent."
     )
 
 
-def minute_disclaimer(product_id: str) -> str:
+def minute_disclaimer(product_id: str, audience: str = LOCAL_AUDIENCE) -> str:
     product = require_product(product_id)
     return (
         f"{product} 1-minute candles from the Coinbase Exchange public market-data API. "
-        "Personal display on this machine only. Not a consolidated quote, "
+        f"Personal display {audience}. Not a consolidated quote, "
         "not redistributed, and not investment advice. No order is sent."
     )
 

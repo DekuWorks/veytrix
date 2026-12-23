@@ -8591,7 +8591,7 @@
     },
     "/api/v1/strategies/mac-01/kill-switch": {
       "post": {
-        "description": "Engage only. Releasing the kill switch needs the CLI on this machine.",
+        "description": "Engage only. Releasing the kill switch needs the MAC-01 CLI.",
         "operationId": "engage_kill_switch_api_v1_strategies_mac_01_kill_switch_post",
         "responses": {
           "200": {

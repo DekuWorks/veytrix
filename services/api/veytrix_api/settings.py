@@ -238,7 +238,7 @@ def get_settings() -> Settings:
     except ValidationError as exc:
         raise BootRefused(
             "Refusing to boot: configuration is invalid. "
-            "Live broker mode and non-local environments are not accepted."
+            "Live broker mode is not accepted, and VEYTRIX_ENV must be local or hosted."
         ) from exc
     assert_boot_allowed(settings)
     return settings

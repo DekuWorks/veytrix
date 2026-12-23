@@ -58,7 +58,9 @@ from veytrix_api.schemas import DENIED_TOOLS
 from veytrix_api.settings import Settings
 
 router = APIRouter(prefix="/comms", tags=["comms"])
-STORE_DOWN = "Conversation store is unavailable. Run alembic upgrade head on the local database."
+STORE_DOWN = (
+    "Conversation store is unavailable. The database is down or its tables are out of date."
+)
 FLAG_NOTE = (
     "Language is English (en). No language model is configured. Replies are verified from "
     "local records and labelled. live_execution is fixed off and cannot be enabled by a "
