@@ -18,13 +18,8 @@ import { dayRangeLine, inProgressDayRange } from "../market/dayRange";
 import { currentDayBounds, dayPosition, dayPositionLine } from "../market/dayPosition";
 import { printStatus } from "../market/freshness";
 import { spreadLine } from "../market/spread";
-import {
-  distanceToStop,
-  formatDifferenceUsd,
-  sumSignedDecimals,
-  unrealisedDifference,
-  unrealisedPercentLine,
-} from "../paper/positions";
+import { PROFIT_HIDDEN } from "../content";
+import { distanceToStop } from "../paper/positions";
 
 type BuildPosture = { lede: string; auth: string; authDetail: string };
 
@@ -206,7 +201,7 @@ function isStoredRow(value: PaperPositionResponse): boolean {
 type RowFigures =
   | { kind: "loading" }
   | { kind: "unavailable" }
-  | { kind: "ready"; unrealised: string; unrealisedText: string; distanceUsd: string; distancePercent: string };
+  | { kind: "ready"; distanceUsd: string; distancePercent: string };
 
 function rowFigures(position: PaperPositionResponse, quote: QuoteState): RowFigures {
   if (quote.status === "loading") {
@@ -215,35 +210,15 @@ function rowFigures(position: PaperPositionResponse, quote: QuoteState): RowFigu
   if (quote.status !== "ready") {
     return { kind: "unavailable" };
   }
-  const unrealised = unrealisedDifference(quote.payload.price, position.entry, position.shares);
-  const unrealisedText = unrealised === null ? null : formatDifferenceUsd(unrealised);
   const distance = distanceToStop(quote.payload.price, position.stop);
-  if (unrealised === null || unrealisedText === null || distance === null) {
+  if (distance === null) {
     return { kind: "unavailable" };
   }
   return {
     kind: "ready",
-    unrealised,
-    unrealisedText,
     distanceUsd: distance.usd,
     distancePercent: distance.percent,
   };
-}
-
-function bookTotal(figures: readonly RowFigures[]): string {
-  if (figures.some((figure) => figure.kind === "unavailable")) {
-    return "Unrealised total is incomplete.";
-  }
-  if (figures.some((figure) => figure.kind === "loading")) {
-    return "Unrealised total is loading.";
-  }
-  const values = figures.flatMap((figure) => (figure.kind === "ready" ? [figure.unrealised] : []));
-  const sum = sumSignedDecimals(values);
-  const text = sum === null ? null : formatDifferenceUsd(sum);
-  if (text === null) {
-    return "Unrealised total is incomplete.";
-  }
-  return `Unrealised total ${text}.`;
 }
 
 function isReadyBody(body: unknown): body is ReadyResponse {
@@ -479,9 +454,6 @@ export function OverviewPage() {
                     <p>
                       Entry <span className="font-mono">{position.entry}</span>
                     </p>
-                    {figure?.kind === "loading" ? <p className="text-muted">Unrealised is loading.</p> : null}
-                    {figure?.kind === "unavailable" ? <p>Unrealised is unavailable.</p> : null}
-                    {figure?.kind === "ready" ? <p>Unrealised {figure.unrealisedText}.</p> : null}
                     {figure?.kind === "loading" ? <p className="text-muted">Distance to stop is loading.</p> : null}
                     {figure?.kind === "unavailable" ? <p>Distance to stop is unavailable.</p> : null}
                     {figure?.kind === "ready" ? (
@@ -489,17 +461,12 @@ export function OverviewPage() {
                         Distance to stop {figure.distanceUsd} ({figure.distancePercent}).
                       </p>
                     ) : null}
-                    {figure?.kind === "loading" ? <p className="text-muted">Unrealised percent is loading.</p> : null}
-                    {figure?.kind === "unavailable" ? <p>Unrealised percent is unavailable.</p> : null}
-                    {figure?.kind === "ready" ? (
-                      <p>{unrealisedPercentLine(quote.status === "ready" ? quote.payload.price : "", position.entry)}</p>
-                    ) : null}
                     {freshness !== null && freshness.state !== "current" ? <p>{freshness.line}</p> : null}
                   </li>
                 );
               })}
             </ul>
-            <p className="mt-3 text-sm">{bookTotal(figures)}</p>
+            <p className="mt-3 text-sm text-muted">{PROFIT_HIDDEN}</p>
           </>
         ) : null}
       </section>

@@ -88,7 +88,6 @@ describe("portfolio page", () => {
     expect(screen.getByText("allocation")).toBeInTheDocument();
     expect(screen.getByText(/Exchange time of the print 2026-11-08T04:21:04\.000000Z/)).toBeInTheDocument();
     expect(await screen.findByText(/Last trade \$2,234\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/Unrealised \+\$1\.68 USD/)).toBeInTheDocument();
     expect(screen.getByText("Mark from the Coinbase print. Not a fill.")).toBeInTheDocument();
     expect(screen.getByText("Distance to stop +$34 (+1.55%).")).toBeInTheDocument();
     expect(vi.mocked(apiGet)).toHaveBeenCalledWith("/api/v1/market/instruments/ETH-USD/ticker");
@@ -148,7 +147,6 @@ describe("portfolio page", () => {
     });
 
     expect(screen.getByText(/Last trade \$2,234\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/Unrealised \+\$1\.68 USD/)).toBeInTheDocument();
     expect(screen.getByText("Distance to stop +$34 (+1.55%).")).toBeInTheDocument();
     price = "2235.00";
     await act(async () => {
@@ -156,7 +154,6 @@ describe("portfolio page", () => {
     });
 
     expect(screen.getByText(/Last trade \$2,235\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/Unrealised \+\$5\.68 USD/)).toBeInTheDocument();
     expect(screen.getByText("Distance to stop +$35 (+1.59%).")).toBeInTheDocument();
     expect(screen.queryByText("$2,234.00")).not.toBeInTheDocument();
   });
@@ -185,7 +182,6 @@ describe("portfolio mark freshness", () => {
     renderPortfolio();
 
     expect(await screen.findByText(/Last trade \$2,234\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/Unrealised \+\$1\.68 USD/)).toBeInTheDocument();
     expect(screen.getByText("Distance to stop +$34 (+1.55%).")).toBeInTheDocument();
     expect(screen.getByText("Print is stale. Age 21 seconds.")).toBeInTheDocument();
     expect(screen.getByText("Mark from the Coinbase print. Not a fill.")).toBeInTheDocument();
@@ -216,70 +212,40 @@ describe("portfolio mark freshness", () => {
     renderPortfolio();
 
     expect(await screen.findByText(/Last trade \$2,234\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/Unrealised \+\$1\.68 USD/)).toBeInTheDocument();
     expect(screen.getByText("Distance to stop +$34 (+1.55%).")).toBeInTheDocument();
     expect(screen.getByText("Exchange time is unreadable.")).toBeInTheDocument();
     expect(screen.queryByText(/Print is stale/)).not.toBeInTheDocument();
   });
 });
 
-describe("portfolio unrealised percent", () => {
+describe("portfolio profit and loss", () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.mocked(apiGet).mockReset();
-    vi.mocked(apiDelete).mockReset();
   });
 
-  function renderRow(price: string | null, entry: string) {
+  it.each([
+    ["a gain", "110.00"],
+    ["a loss", "95.00"],
+    ["a flat price", "100.00"],
+    ["a missing price", null],
+  ])("is hidden for %s, and the row stays", async (_name, price) => {
     vi.mocked(apiGet).mockImplementation((path: string) => {
       if (path === "/api/v1/portfolio/positions") {
-        return Promise.resolve({ positions: [{ ...stored, entry, stop: "90.00" }] });
+        return Promise.resolve({ positions: [{ ...stored, entry: "100.00", stop: "90.00" }] });
       }
-      if (price === null) {
-        return Promise.reject(new Error("down"));
-      }
-      return Promise.resolve({ ...eth, price });
+      return price === null ? Promise.reject(new Error("down")) : Promise.resolve({ ...eth, price });
     });
     renderPortfolio();
-  }
 
-  it("shows a gain as a percent of the entry", async () => {
-    renderRow("110.00", "100.00");
-
-    expect(await screen.findByText("Unrealised percent +10.00%.")).toBeInTheDocument();
-    expect(screen.getByText(/Unrealised \+\$40 USD/)).toBeInTheDocument();
-    expect(screen.getByText("Distance to stop +$20 (+22.22%).")).toBeInTheDocument();
-    expect(screen.queryByText("2233.58")).not.toBeInTheDocument();
-    expect(screen.getByText("100.00")).toBeInTheDocument();
-    expect(screen.getByText("Mark from the Coinbase print. Not a fill.")).toBeInTheDocument();
-  });
-
-  it("shows a loss as a percent of the entry", async () => {
-    renderRow("90.00", "100.00");
-
-    expect(await screen.findByText("Unrealised percent -10.00%.")).toBeInTheDocument();
-    expect(screen.getByText(/Unrealised -\$40 USD/)).toBeInTheDocument();
-    expect(screen.getByText(/Last trade \$90\.00/)).toBeInTheDocument();
-  });
-
-  it("shows a flat print as 0.00 percent", async () => {
-    renderRow("100.00", "100.00");
-
-    expect(await screen.findByText("Unrealised percent 0.00%.")).toBeInTheDocument();
-    expect(screen.getByText(/Last trade \$100\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/Unrealised \$0 USD/)).toBeInTheDocument();
-  });
-
-  it("keeps the row when the last trade is missing", async () => {
-    renderRow(null, "100.00");
-
-    expect(await screen.findByText("Unrealised percent is unavailable.")).toBeInTheDocument();
+    expect(
+      await screen.findByText(price === null ? "Mark unavailable" : /^Last trade \$/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Profit and loss is hidden until Coinbase gives written permission."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "ETH-USD" })).toBeInTheDocument();
     expect(screen.getByText("100.00")).toBeInTheDocument();
-    expect(screen.getByText("Mark unavailable")).toBeInTheDocument();
-    expect(screen.getByText("Distance to stop is unavailable.")).toBeInTheDocument();
-    expect(screen.queryByText(/Last trade/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Unrealised percent [+-]/)).not.toBeInTheDocument();
-    expect(screen.queryByText("Unrealised percent 0.00%.")).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/unrealised|\+\$40|-\$20|[+-](10|5)\.00%/i);
   });
 });

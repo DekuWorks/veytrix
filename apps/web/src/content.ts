@@ -7,6 +7,13 @@ import { HOSTED_BUILD } from "./api/base";
 export const WHERE = HOSTED_BUILD ? "on the private Veytrix server" : "on this machine";
 export const DATABASE = HOSTED_BUILD ? "the private Veytrix database" : "the local database";
 
+/**
+ * Coinbase's market data terms bar valuations made from its prices without written consent.
+ * See docs/licenses/DATA_SOURCES.md before showing these figures again.
+ */
+export const PROFIT_HIDDEN =
+  "Profit and loss is hidden until Coinbase gives written permission.";
+
 /** Labels for Veytrix's own audit rows. */
 export const OWN_RECORDS = HOSTED_BUILD ? "Veytrix" : "Local";
 

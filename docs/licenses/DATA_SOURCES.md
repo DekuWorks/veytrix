@@ -10,7 +10,7 @@ This lists what Veytrix reads, what it stores, and whether each publisher's term
 
 | Question | Source | State |
 | --- | --- | --- |
-| Do unrealised profit and loss figures count as a banned "valuation"? | Coinbase | **Appears not allowed.** Remove the figures or get written consent |
+| May Veytrix show profit and loss worked out from Coinbase prices? | Coinbase | Appears not allowed, so the figures were removed on 23 December 2026. Showing them again needs written consent |
 | Does the CRYPTO-01 rule count as banned use for an "algorithm" or "automated system"? | Coinbase | Unclear. Ask Coinbase |
 | Which Alpaca agreement covers this account? | Alpaca | Unclear. It depends on what the owner accepted at sign-up |
 
@@ -18,7 +18,7 @@ This lists what Veytrix reads, what it stores, and whether each publisher's term
 
 | Source | Used for | Permission | Confidence |
 | --- | --- | --- | --- |
-| Coinbase Exchange public market data | BTC-USD, ETH-USD and SOL-USD tickers, daily bars and 1-minute bars. No key | Personal research display is allowed. Two uses are not clearly allowed, see below | High for display. Low for the two open uses |
+| Coinbase Exchange public market data | BTC-USD, ETH-USD and SOL-USD tickers, daily bars and 1-minute bars. No key | Personal research display is allowed. One use is not clearly allowed, see below | High for display. Low for the open use |
 | Alpaca market data, free Basic plan, IEX feed | Daily AAPL and SPY bars for STOCK-01, ETF-01 and MAC-01. Paper keys | Personal, non-commercial use is allowed. No redistribution | Medium. The governing agreement is not confirmed |
 | SEC EDGAR | Recent 10-K, 10-Q and 8-K filings for Apple, Microsoft and NVIDIA. No key | Free to reuse, with a declared contact and at most 10 requests a second | High |
 | USGS earthquake feed | The Worldview page loads it in the browser. Not stored | Not reviewed in this pass | Not rated |
@@ -59,11 +59,14 @@ Terms: https://www.coinbase.com/legal/market_data, last updated 7 August 2026.
 - Showing the data, or work derived from it, "to any third party".
 - Training or improving an AI model with it.
 
-**Appears not allowed: unrealised profit and loss**
+**Appears not allowed, and removed: unrealised profit and loss**
 
 - The terms ban using the data to create "valuations of any investment product, digital currency", "whether for internal use or otherwise".
-- Overview and Portfolio compare the live price with a saved paper entry to show an unrealised gain or loss. On a plain reading, that is a valuation.
-- Smallest change: remove the unrealised figures and the book total from those two pages. The alternative is written consent from marketdata@coinbase.com.
+- Overview and Portfolio used to compare the live price with a saved paper entry to show an unrealised gain or loss. On a plain reading, that is a valuation.
+- The amounts, percentages and book total are gone from both pages, in local and hosted mode. Each page says they are hidden. No API response, chat fact or worker result held such a figure.
+- To bring them back, first get written consent from marketdata@coinbase.com and record it here.
+- Two related figures stay. "Distance to stop" compares the live price with the stop, not with what was paid. "Notional" and "planned risk" are sizing sums from the entry the owner saved. Neither is a gain or loss, but mention both when asking Coinbase.
+- MAC-01's profit and loss on the Strategy page comes from Alpaca, not Coinbase.
 
 **Unclear: the crypto desk's rule**
 
