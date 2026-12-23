@@ -1,6 +1,17 @@
 # Security
 
-This sprint is a local research process, not a hardened service. The notes below say what is actually in place.
+This is a local research process with a private hosted mode, not a hardened service. The notes below say what is actually in place. Everything outside the next section describes local mode.
+
+## Hosted mode
+
+- One owner. scrypt password hash plus an authenticator code that works once.
+- Sessions are rows. Only a SHA-256 of the token is stored. They end after 7 days, after 24 idle hours, on sign-out, or when either login value changes.
+- The cookie is `__Host-` prefixed, `Secure`, `HttpOnly`, and `SameSite=Strict`.
+- Every path is private except `GET /api/v1/health` and `POST /api/v1/auth/login`. A test walks every route.
+- Writes need the exact site origin. That is the CSRF control.
+- Five failures in 15 minutes block an address. Thirty block everyone, so a stranger can lock you out of signing in for a while. Existing sessions keep working.
+- The API trusts `X-Real-IP` in hosted mode because only the web service can reach it. Giving the API a public URL would break that.
+- Limits: the request rate limit is per process, there is no recovery code, and no outside review has been done. To recover a lost phone, make new login values.
 
 ## What protects the machine
 

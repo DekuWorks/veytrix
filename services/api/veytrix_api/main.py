@@ -1,4 +1,4 @@
-"""FastAPI application. Importing this module boots only a local paper configuration."""
+"""FastAPI application. Importing this module boots a local or a private hosted paper desk."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from veytrix_api import __version__
+from veytrix_api.auth import OwnerAuthMiddleware
 from veytrix_api.db import create_db_engine
 from veytrix_api.logging_config import configure_logging
 from veytrix_api.middleware import CorrelationMiddleware, RateLimitMiddleware
@@ -16,6 +17,7 @@ from veytrix_api.routers import (
     agency,
     agents,
     audit,
+    auth,
     comms,
     desks,
     futures,
@@ -33,12 +35,19 @@ from veytrix_api.routers import (
     system,
     treasury,
 )
-from veytrix_api.settings import LOCAL_ORIGINS, Settings, assert_boot_allowed, get_settings
+from veytrix_api.settings import (
+    LOCAL_ORIGINS,
+    Settings,
+    assert_boot_allowed,
+    assert_login_configured,
+    get_settings,
+)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     active = settings if settings is not None else get_settings()
     assert_boot_allowed(active)
+    assert_login_configured(active)
     configure_logging(active.log_level)
 
     @asynccontextmanager
@@ -57,7 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "behind the runner's live gate). "
             "Paper swaps are simulated testnet fills priced from read-only market data. "
             "Only the paper-swap CLI records one. This API does not sign or broadcast. "
-            "Authentication is not configured."
+            "Local mode has no login. Hosted mode requires the owner login on every other route."
         ),
         docs_url=None,
         redoc_url=None,
@@ -70,6 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     router = APIRouter(prefix="/api/v1")
     router.include_router(system.router)
+    router.include_router(auth.router)
     router.include_router(agents.router)
     router.include_router(supervisor.router)
     router.include_router(agency.router)
@@ -90,8 +100,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     router.include_router(providers.router)
     app.include_router(router)
 
-    app.add_middleware(RateLimitMiddleware, limiter=app.state.limiter)
+    # The last middleware added runs first: correlation, then the rate limit, then sign-in.
+    if active.hosted:
+        app.add_middleware(OwnerAuthMiddleware, settings=active)
+    app.add_middleware(RateLimitMiddleware, limiter=app.state.limiter, trust_proxy=active.hosted)
     app.add_middleware(CorrelationMiddleware)
+    if active.hosted:
+        # The web service proxies /api on its own origin, so no cross-origin access is needed.
+        return app
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(LOCAL_ORIGINS),

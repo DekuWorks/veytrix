@@ -10,22 +10,38 @@ Class: **config** is safe to share, **secret** must never be committed or logged
 
 | Variable | Read by | Class | Default or expected value | Notes |
 | --- | --- | --- | --- | --- |
-| `VEYTRIX_ENV` | API settings, Alembic, `infra/docker/api-entrypoint.sh` | gate | `local` | Any other value refuses boot. This is the process gate, not the runtime mode. |
+| `VEYTRIX_ENV` | API settings, Alembic, `infra/docker/api-entrypoint.sh` | gate | `local` | `local` or `hosted`. Any other value refuses boot. `hosted` also needs a Railway private database, and the API needs the owner login (ADR 0003). This is the process gate, not the runtime mode. |
+| `VEYTRIX_OWNER_PASSWORD_HASH` | API settings, hosted only | secret | unset | scrypt hash from `scripts/create_owner_login.py`. Missing or weak refuses a hosted boot. |
+| `VEYTRIX_OWNER_TOTP_SECRET` | API settings, hosted only | secret | unset | Authenticator key from the same script. Changing either value ends every session. |
+| `VEYTRIX_PUBLIC_ORIGIN` | API settings, hosted only | config | unset | The exact `https://` address of the site. A write from any other origin is refused. |
 | `VEYTRIX_MODE` | API settings | config | `development` | `development`, `paper`, or `live`. Default `development`. `live` refuses boot. Development does not need Claude, Supabase, or Alpaca. |
 | `VEYTRIX_ENABLE_LIVE_BROKER` | API settings | gate | unset or `0` | Truthy refuses boot. Never set it. |
 | `ANTHROPIC_API_KEY` | `veytrix_api/providers.py` (presence only) | secret | unset | The API checks that a non-empty value exists and does not log or return it. Unset means the mock path. A set value is still not a connection. No request is sent. |
-| `DATABASE_URL` | API settings, MAC-01 CLI, swapbot (via API settings) | secret | `postgresql+psycopg://veytrix:local-dev-only@127.0.0.1:5432/veytrix` | Host must be `127.0.0.1`, `localhost`, or `postgres`. On this machine the Veytrix database is port 5433; 5432 is `daypilot-db`. |
+| `DATABASE_URL` | API settings, MAC-01 CLI, swapbot (via API settings) | secret | `postgresql+psycopg://veytrix:local-dev-only@127.0.0.1:5432/veytrix` | Host must be `127.0.0.1`, `localhost`, or `postgres`, or in hosted mode end in `.railway.internal`. A host override in the query string is refused. On this machine the Veytrix database is port 5433; 5432 is `daypilot-db`. |
 | `VEYTRIX_RATE_LIMIT_PER_MINUTE` | API settings | config | loopback default | Process-local limiter. |
 | `VEYTRIX_LOG_LEVEL` | API settings | config | `INFO` | |
+| `VEYTRIX_SEC_CONTACT` | Research worker | config | unset | A contact email that SEC EDGAR asks each client to send. Unset means no filing is requested. |
+| `ANTHROPIC_MODEL` | `veytrix_api/claude_provider.py` | config | built-in default | Overrides the Claude model name. |
+| `VEYTRIX_PAID_INFERENCE` | API settings | gate | unset | Allows the inference router to choose a paid provider. Off by default. |
+| `VEYTRIX_AI_MONTHLY_CEILING_USD` | API settings | config | `0` | Router ceiling. Zero keeps paid inference off. |
+| `VEYTRIX_OLLAMA_URL` | API settings | config | unset | Optional local model address. |
+| `VEYTRIX_FLAG_AGENT_CHAT` | API settings | config | on | Direct chat. |
+| `VEYTRIX_FLAG_GROUP_CHAT` | API settings | config | on | Group chat. |
+| `VEYTRIX_FLAG_AUTONOMOUS_DISCUSSIONS` | API settings | config | off | Desk-to-desk discussions. |
+| `VEYTRIX_FLAG_VOICE_CHAT` | API settings | config | off | Voice chat. |
+| `VEYTRIX_COMMS_MESSAGES_PER_MINUTE` | API settings | config | `30` | Process-local chat limit. |
+| `VEYTRIX_REALTIME_URL` | API settings | config | unset | Realtime doorbell address. Unset means polling. |
+| `VEYTRIX_REALTIME_SERVER_KEY` | API settings | secret | unset | Server key for the doorbell. Never sent to the browser. |
 | `MAC01_LIVE_CONFIRM` | MAC-01 config; `services/api/veytrix_api/submission.py` (compare only) | gate | unset | `I_UNDERSTAND_REAL_MONEY` is one of eight live conditions. The API only compares it and never returns it. |
-| `ALPACA_PAPER_API_KEY` | MAC-01 config | secret | unset | MAC-01 CLI only. The pair once pasted in chat is compromised and must be regenerated. |
+| `ALPACA_PAPER_API_KEY` | MAC-01 config; worker, through `veytrix_market/equity_bars.py` | secret | unset | MAC-01 orders and read-only daily bars. The worker sends it only to `data.alpaca.markets`. The pair once pasted in chat is compromised and must be regenerated. |
 | `ALPACA_PAPER_SECRET_KEY` | MAC-01 config | secret | unset | As above. |
 | `ALPACA_LIVE_API_KEY` | MAC-01 config | secret | unset | Live. Keep separate from paper. Not needed for anything in Phase 0. |
 | `ALPACA_LIVE_SECRET_KEY` | MAC-01 config | secret | unset | As above. |
 | `SOLANA_DEVNET_RPC_URL` | `services/ai-research/swapbot.yaml` (`rpc_env_var`) | secret | unset | Testnet RPC. Provider URLs often embed an API key. |
 | `ETHEREUM_SEPOLIA_RPC_URL` | `swapbot.yaml` | secret | unset | As above. |
 | `BASE_SEPOLIA_RPC_URL` | `swapbot.yaml` | secret | unset | As above. |
-| `VITE_API_BASE_URL` | `apps/web/src/api/client.ts`, `infra/docker/web.Dockerfile` | config | `http://127.0.0.1:8000` | Bundled into the browser. |
+| `VITE_API_BASE_URL` | `apps/web/src/api/client.ts`, `infra/docker/web.Dockerfile` | config | `http://127.0.0.1:8000` | Bundled into the browser. Empty in the hosted image, which means "this site" and turns the login page on. |
+| `BASE_URL` | `apps/web/src/main.tsx` | config | `/` | Set by Vite from its `base` option, not by you. |
 | `VITE_SUPABASE_URL` | `apps/web/src/pages/SanctumPage.tsx` | config | unset | Bundled into the browser. No Veytrix Supabase project exists. |
 | `VITE_SUPABASE_ANON_KEY` | `SanctumPage.tsx` | config | unset | Public anon key only. `realtime.ts` refuses a service-role key. |
 | `POSTGRES_PASSWORD` | `docker-compose.yml` | secret | `local-dev-only` | Placeholder for loopback Compose only. |
@@ -44,14 +60,15 @@ The swapbot also refuses to start when any variable ending in `PRIVATE_KEY`, `MN
 
 | Environment | Exists? | How it is enforced today |
 | --- | --- | --- |
-| Local | Yes, on this machine | API boots only with `VEYTRIX_ENV=local` and a loopback database. Compose publishes on `127.0.0.1` only. |
+| Local | Yes, on this machine | `VEYTRIX_ENV=local` boots only with a loopback database. Compose publishes on `127.0.0.1` only. |
 | Paper | Partly | MAC-01 config defaults to `mode: paper`, `submit_orders: false`. No paper keys are configured, so no paper order can be sent. The API itself has no broker client. Swaps are simulated and testnet-only. |
-| Staging | No | The API refuses any `VEYTRIX_ENV` other than `local`. There is no auth gateway, so a staging boot would be unsafe. Phase 1 lists a staging preview; it needs auth first. |
-| Production | No | Same refusal. Not deployed. No hosting account in the tree. |
+| Staging | No | The API refuses any `VEYTRIX_ENV` other than `local` or `hosted`. Phase 1 lists a staging preview; it needs auth first. |
+| Hosted | Prepared, not deployed | `VEYTRIX_ENV=hosted`, paper only. Needs the owner login and a Railway private database (ADR 0003, `docs/hosting.md`). |
+| Production | No | Any other environment name is refused. |
 | Live (real money) | Code path exists, unused | MAC-01 CLI only, behind eight conditions in `services/quant/README.md`, $100 caps, and the kill switch. Not enabled and not reviewed (`docs/reviews/PENDING.md` item 11). |
 
 ## Rules for later phases
 
 - A new secret goes in this table with its class before code reads it.
 - No secret in a `VITE_` variable. Anything with that prefix is shipped to the browser. The inventory test rejects `VITE_` names containing `SECRET`, `SERVICE_ROLE`, `PRIVATE`, or `PASSWORD`.
-- Paper and live broker keys stay in separate variables. The API process must never read either.
+- Paper and live broker keys stay in separate variables. The API process must never read either. The worker reads only the paper pair, for prices.

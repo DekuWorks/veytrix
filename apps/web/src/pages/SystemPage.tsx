@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { apiGet } from "../api/client";
-import type { MarketHealthResponse, SystemStatusResponse } from "../api/types";
+import {
+  isKnownAccess,
+  type MarketHealthResponse,
+  type SystemStatusResponse,
+} from "../api/types";
 
 const SYSTEM_UNAVAILABLE = "System status is unavailable. No broker balance was invented.";
 const MARKET_UNAVAILABLE = "Market health is unavailable. No substitute price was generated.";
@@ -21,10 +25,9 @@ type MarketState =
 function isSystem(value: SystemStatusResponse): boolean {
   return (
     value.status === "ok" &&
-    value.env === "local" &&
+    isKnownAccess(value) &&
     value.trading_mode === "paper" &&
     value.live_broker === "disabled" &&
-    value.auth === "not_configured" &&
     value.database === "up" &&
     value.execution_permitted === false &&
     value.order_submitted === false &&

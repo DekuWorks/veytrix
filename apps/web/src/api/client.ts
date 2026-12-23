@@ -1,3 +1,5 @@
+import { API_BASE, noteStatus } from "./base";
+
 export class ApiError extends Error {
   readonly status: number;
   readonly body: unknown;
@@ -10,8 +12,6 @@ export class ApiError extends Error {
   }
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
-
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
@@ -22,7 +22,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers,
-    credentials: "omit",
+    credentials: "same-origin",
   });
   const text = await response.text();
   let body: unknown = null;
@@ -34,6 +34,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
   }
   if (!response.ok) {
+    noteStatus(response.status);
     throw new ApiError(response.status, body);
   }
   return body as T;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiGet } from "../api/client";
 import {
   COINBASE_PRODUCTS,
+  isKnownAccess,
   type AuditLogEntry,
   type AuditLogListResponse,
   type DiagnosticsResponse,
@@ -29,10 +30,9 @@ function isDiagnostics(value: unknown): value is DiagnosticsResponse {
   }
   const record = value as Record<string, unknown>;
   return (
-    record.env === "local" &&
+    isKnownAccess({ env: record.env, auth: record.auth }) &&
     record.trading_mode === "paper" &&
     record.live_broker === "disabled" &&
-    record.auth === "not_configured" &&
     record.execution_permitted === false &&
     record.daily_weekly_stops_enforced === false &&
     typeof record.sample_data === "boolean"

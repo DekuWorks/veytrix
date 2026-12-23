@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import re
@@ -24,6 +25,31 @@ def correlation_id_from_headers(headers: list[tuple[bytes, bytes]]) -> str:
                 return text
             break
     return str(uuid.uuid4())
+
+
+def client_key(scope: dict, *, trust_proxy: bool) -> str:
+    """Identify the caller for rate limits.
+
+    Hosted requests all arrive from the web service, so the peer address would put
+    every caller in one bucket. Railway's edge sets `X-Real-IP` and nginx passes it
+    on. The header is trusted only in hosted mode, where the API has no public URL.
+    """
+
+    client = scope.get("client")
+    peer = client[0] if client else "unknown"
+    if not trust_proxy:
+        return peer
+    values = [value for name, value in scope.get("headers", []) if name.lower() == b"x-real-ip"]
+    if len(values) != 1:
+        return peer
+    try:
+        address = ipaddress.ip_address(values[0].decode("latin-1").strip())
+    except ValueError:
+        return peer
+    if isinstance(address, ipaddress.IPv6Address):
+        # One IPv6 customer usually holds a whole /64.
+        return str(ipaddress.ip_network((address, 64), strict=False))
+    return str(address)
 
 
 class CorrelationMiddleware:
@@ -67,16 +93,18 @@ class CorrelationMiddleware:
 class RateLimitMiddleware:
     """Counts requests in this process. `/api/v1/health` is exempt so a probe can stay cheap."""
 
-    def __init__(self, app: Callable, limiter: ProcessLocalRateLimiter) -> None:
+    def __init__(
+        self, app: Callable, limiter: ProcessLocalRateLimiter, trust_proxy: bool = False
+    ) -> None:
         self.app = app
         self.limiter = limiter
+        self.trust_proxy = trust_proxy
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http" or scope.get("path") == "/api/v1/health":
             await self.app(scope, receive, send)
             return
-        client = scope.get("client")
-        key = client[0] if client else "unknown"
+        key = client_key(scope, trust_proxy=self.trust_proxy)
         allowed, remaining = self.limiter.check(key)
         limit_headers = [
             (b"x-ratelimit-limit", str(self.limiter.limit).encode("ascii")),

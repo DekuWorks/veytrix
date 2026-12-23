@@ -18,6 +18,8 @@ from threading import Lock
 # empties the burst and then receives 429.
 LOOPBACK_SUSTAINED_PER_MINUTE = 360
 LOOPBACK_BURST = 24
+# Hosted mode sees arbitrary client addresses, so the table needs a ceiling.
+MAX_BUCKETS = 10_000
 
 
 class ProcessLocalRateLimiter:
@@ -47,6 +49,8 @@ class ProcessLocalRateLimiter:
     def check(self, key: str) -> tuple[bool, int]:
         now = self._clock()
         with self._lock:
+            if len(self._buckets) >= MAX_BUCKETS and key not in self._buckets:
+                self._forget_full(now)
             tokens, updated = self._buckets.get(key, (float(self.burst), now))
             elapsed = now - updated
             if elapsed > 0:
@@ -58,3 +62,12 @@ class ProcessLocalRateLimiter:
             tokens -= 1
             self._buckets[key] = (tokens, updated)
             return True, int(tokens)
+
+    def _forget_full(self, now: float) -> None:
+        """Drop refilled buckets, which behave like new ones. Then drop the oldest."""
+
+        for key, (tokens, updated) in list(self._buckets.items()):
+            if tokens + (now - updated) * self._refill_per_second >= self.burst:
+                del self._buckets[key]
+        while len(self._buckets) >= MAX_BUCKETS:
+            del self._buckets[min(self._buckets, key=lambda item: self._buckets[item][1])]

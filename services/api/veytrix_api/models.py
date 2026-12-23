@@ -228,7 +228,7 @@ class ResearchNoteRow(Base):
 
 
 class SourceEventRow(Base):
-    """A source event the user typed. This is not news and not an order."""
+    """A source event the user typed, or an SEC filing the worker read. Not an order."""
 
     __tablename__ = "source_events"
     __table_args__ = (
@@ -1018,6 +1018,35 @@ class AlertAckRow(Base):
         primary_key=True,
     )
     acked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class OwnerSessionRow(Base):
+    """A hosted sign-in. The token itself is never stored, only its SHA-256."""
+
+    __tablename__ = "owner_sessions"
+    __table_args__ = {"schema": "private"}
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    credential_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class LoginAttemptRow(Base):
+    """A sign-in attempt. No password, code, or readable address is stored."""
+
+    __tablename__ = "login_attempts"
+    __table_args__ = (
+        Index("ix_login_attempts_created_at", "created_at"),
+        {"schema": "private"},
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    client_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    succeeded: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    totp_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class SignalAuditRow(Base):

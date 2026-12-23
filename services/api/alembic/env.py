@@ -1,4 +1,4 @@
-"""Alembic environment. Migrations run only for a local paper configuration."""
+"""Alembic environment. Migrations run only for a local or hosted paper configuration."""
 
 from __future__ import annotations
 
@@ -28,8 +28,6 @@ target_metadata = Base.metadata
 def _database_url() -> str:
     settings = get_settings()
     assert_boot_allowed(settings)
-    if settings.veytrix_env != "local":
-        raise RuntimeError("Alembic refuses to run unless VEYTRIX_ENV=local.")
     return settings.database_url
 
 

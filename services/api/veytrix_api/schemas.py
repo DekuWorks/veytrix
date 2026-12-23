@@ -45,15 +45,15 @@ class VersionInfo(BaseModel):
 
 class DiagnosticsResponse(BaseModel):
     service: Literal["veytrix-api"]
-    env: Literal["local"]
+    env: Literal["local", "hosted"]
     trading_mode: Literal["paper"]
     live_broker: Literal["disabled"]
-    auth: Literal["not_configured"]
+    auth: Literal["not_configured", "owner_session"]
     sample_data: Literal[True]
     execution_permitted: Literal[False]
     daily_weekly_stops_enforced: Literal[False]
     rate_limit: Literal["process_local"]
-    csrf: Literal["not_implemented"]
+    csrf: Literal["not_implemented", "origin_check"]
     versions: VersionInfo
 
 
@@ -770,10 +770,10 @@ class AgentListResponse(BaseModel):
 class SystemStatusResponse(BaseModel):
     status: Literal["ok"]
     service: Literal["veytrix-api"]
-    env: Literal["local"]
+    env: Literal["local", "hosted"]
     trading_mode: Literal["paper"]
     live_broker: Literal["disabled"]
-    auth: Literal["not_configured"]
+    auth: Literal["not_configured", "owner_session"]
     database: Literal["up"]
     execution_permitted: Literal[False]
     order_submitted: Literal[False]

@@ -1,6 +1,6 @@
 # Veytrix
 
-Private market-research desk for one person. Not investment advice, and not a hosted product.
+Private market-research desk for one person. Not investment advice, and not a product for other people. It runs locally. A private hosted mode is described in `docs/hosting.md`.
 
 Intelligence and execution stay apart. The API calculates a long-only paper share count and never submits an order. Live broker mode refuses to boot.
 
@@ -50,7 +50,7 @@ Docker Compose publishes Postgres, the API, and the built web app on `127.0.0.1`
 docker compose up --build
 ```
 
-Alembic runs inside the API container only when `VEYTRIX_ENV=local`.
+The API container runs Alembic at start only when `VEYTRIX_ENV=local`.
 
 ## Checks
 

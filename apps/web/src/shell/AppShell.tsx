@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { NavLink } from "react-router-dom";
-import { AUTH_NOTICE } from "../content";
+import { HOSTED_BUILD } from "../api/base";
+import { SignOutButton } from "../auth/SignOutButton";
+import { AUTH_NOTICE, HOSTED_AUTH_NOTICE } from "../content";
 
 const LINKS = [
   { to: "/", label: "Overview", end: true },
@@ -163,12 +165,13 @@ export function AppShell({ children }: AppShellProps) {
               Open navigation
             </button>
             <p className="text-sm text-muted">Private research desk · live quotes</p>
+            <SignOutButton />
           </header>
           <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 outline-none md:px-8">
             {children}
           </main>
           <footer className="space-y-2 border-t border-line px-4 py-4 text-sm text-muted md:px-6">
-            <p>{AUTH_NOTICE}</p>
+            <p>{HOSTED_BUILD ? HOSTED_AUTH_NOTICE : AUTH_NOTICE}</p>
             <p>
               Charts use{" "}
               <a

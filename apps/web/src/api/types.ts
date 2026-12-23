@@ -9,19 +9,33 @@ export type ReadyResponse = {
 
 export type DiagnosticsResponse = {
   service: "veytrix-api";
-  env: "local";
+  env: "local" | "hosted";
   trading_mode: "paper";
   live_broker: "disabled";
-  auth: "not_configured";
+  auth: "not_configured" | "owner_session";
   sample_data: true;
   execution_permitted: false;
   daily_weekly_stops_enforced: false;
   rate_limit: "process_local";
-  csrf: "not_implemented";
+  csrf: "not_implemented" | "origin_check";
   versions: {
     api: "0.1.0";
     python: string;
   };
+};
+
+/** A local desk has no login. A hosted one must have it. A mix of the two is not trusted. */
+export function isKnownAccess(value: { env: unknown; auth: unknown }): boolean {
+  return (
+    (value.env === "local" && value.auth === "not_configured") ||
+    (value.env === "hosted" && value.auth === "owner_session")
+  );
+}
+
+export type SessionStatus = {
+  auth: "not_configured" | "owner_session";
+  signed_in: boolean;
+  expires_at: string | null;
 };
 
 export type BarResponse = {
@@ -437,10 +451,10 @@ export type AuditLogListResponse = {
 export type SystemStatusResponse = {
   status: "ok";
   service: "veytrix-api";
-  env: "local";
+  env: "local" | "hosted";
   trading_mode: "paper";
   live_broker: "disabled";
-  auth: "not_configured";
+  auth: "not_configured" | "owner_session";
   database: "up";
   execution_permitted: false;
   order_submitted: false;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import platform
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -52,9 +52,11 @@ def ready(response: Response, db: Session = Depends(get_db)) -> ReadyResponse:
     responses={503: {"model": SystemStatusUnavailable}},
 )
 def system_status(
-    response: Response, db: Session = Depends(get_db)
+    request: Request, response: Response, db: Session = Depends(get_db)
 ) -> SystemStatusResponse | SystemStatusUnavailable:
-    """Local posture plus a count of registry desks. No broker balance is included."""
+    """Process posture plus a count of registry desks. No broker balance is included."""
+
+    hosted = request.app.state.settings.hosted
 
     try:
         db.execute(text("SELECT 1"))
@@ -75,10 +77,10 @@ def system_status(
     return SystemStatusResponse(
         status="ok",
         service="veytrix-api",
-        env="local",
+        env="hosted" if hosted else "local",
         trading_mode="paper",
         live_broker="disabled",
-        auth="not_configured",
+        auth="owner_session" if hosted else "not_configured",
         database="up",
         execution_permitted=False,
         order_submitted=False,
@@ -132,17 +134,18 @@ def submission_evidence() -> SubmissionEvidenceResponse:
 
 
 @router.get("/diagnostics", response_model=DiagnosticsResponse)
-def diagnostics() -> DiagnosticsResponse:
+def diagnostics(request: Request) -> DiagnosticsResponse:
+    hosted = request.app.state.settings.hosted
     return DiagnosticsResponse(
         service="veytrix-api",
-        env="local",
+        env="hosted" if hosted else "local",
         trading_mode="paper",
         live_broker="disabled",
-        auth="not_configured",
+        auth="owner_session" if hosted else "not_configured",
         sample_data=True,
         execution_permitted=False,
         daily_weekly_stops_enforced=False,
         rate_limit="process_local",
-        csrf="not_implemented",
+        csrf="origin_check" if hosted else "not_implemented",
         versions=VersionInfo(api=__version__, python=platform.python_version()),
     )

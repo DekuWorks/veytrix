@@ -4,7 +4,10 @@ Private market-research workspace for one person. Paper mode by default. The MAC
 
 ## Safety
 
-The API must refuse to boot if `VEYTRIX_ENABLE_LIVE_BROKER` is set, if `VEYTRIX_ENV` is not `local`, or if the database host is not `127.0.0.1`, `localhost`, or the Compose service name `postgres`. There is no auth gateway in this build, so a non-local environment cannot be made safe by a boolean.
+The API must refuse to boot if `VEYTRIX_ENABLE_LIVE_BROKER` is set, if `VEYTRIX_MODE` is `live`, or if `VEYTRIX_ENV` is anything but `local` or `hosted`.
+
+- `local`: the database host must be `127.0.0.1`, `localhost`, or the Compose service name `postgres`. There is no login.
+- `hosted` (ADR 0003): the database host must end in `.railway.internal`, no live Alpaca variable may be set, and the API must have a complete owner login. `OwnerAuthMiddleware` denies every path that is not in `OPEN_ROUTES`. Do not add to `OPEN_ROUTES`, and do not add an auth-bypass flag. Writes must come from `VEYTRIX_PUBLIC_ORIGIN`. Only the web service has a public URL.
 
 `POST /api/v1/risk/size` calculates a long-only share count. It must keep `execution_permitted` and `order_submitted` false. Do not add an order route in this sprint.
 
@@ -26,7 +29,8 @@ Separate from the API, `python -m veytrix_ai.swapbot` is a simulated paper-swap 
 
 - `apps/web` is the local dashboard. It plots only bars returned by the API.
 - `services/api` is the FastAPI process.
-- `services/market-data` generates the synthetic SAMPLE series in memory.
+- `services/market-data` generates the synthetic SAMPLE series in memory, reads public Coinbase prices, and reads daily AAPL and SPY bars in `equity_bars.py`. That file is the only one that may name an Alpaca host, and only `data.alpaca.markets`.
+- `services/api/veytrix_api/worker.py` is the always-on worker: research tasks, desk status, and SEC filings (`sec_filings.py`). Its AI limits are 12 calls and $0.12 a day.
 - `services/risk` is the decimal sizing module.
 - `services/quant` holds MAC-01 (see above). `services/execution` holds disabled paper recorders for TradingView alert text, TradersPost webhook JSON, and SignalStack webhook JSON. They can validate a payload and write an in-memory audit row. They do not call a broker, and the API does not import them. `services/event-intelligence` is a README-only placeholder. `services/portfolio` is a README; paper-position routes live in the API and are not broker fills.
 - `apps/obsidian-assistant` and `apps/grok-assistant` are separate from this trading system. They do not import the quant package, the broker adapters, or the API.
@@ -46,8 +50,8 @@ bash scripts/check.sh
 
 Python 3.12 or newer. The Docker image uses `python:3.12-slim`. Node 22 is used for the web app.
 
-Alembic: `alembic -c services/api/alembic.ini upgrade head` only when `VEYTRIX_ENV=local`.
+Alembic: `alembic -c services/api/alembic.ini upgrade head` for a local or hosted configuration. Never run it against the hosted database by hand.
 
 ## Honesty
 
-Authentication is not implemented. CSRF tokens are not implemented. The rate limit is process-local. The sample chart is not a market price. Claude Code has not reviewed this tree, and Codex has not written the tests. Pending review tasks are in `docs/reviews/PENDING.md`.
+Local mode has no authentication. Hosted mode has one owner login (password and authenticator code) and an origin check instead of CSRF tokens. It has not had an independent review and is not deployed. The rate limit is process-local. The sample chart is not a market price. Claude Code has not reviewed this tree, and Codex has not written the tests. Pending review tasks are in `docs/reviews/PENDING.md`.

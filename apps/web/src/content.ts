@@ -1,6 +1,9 @@
 export const AUTH_NOTICE =
   "Authentication is not configured. This local app is not an access control.";
 
+export const HOSTED_AUTH_NOTICE =
+  "Private site. Every request needs the owner sign-in. Paper trading only.";
+
 export const PAPER_SWAP_NOTICE =
   "Simulated paper swaps. Prices are read from public market data. Nothing is signed or broadcast.";
 
