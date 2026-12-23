@@ -9,6 +9,7 @@ import {
   type SystemStatusResponse,
 } from "../api/types";
 import { isRegistry } from "../sanctum/activity";
+import { deskLineFrom, type DeskRun } from "../sanctum/deskLine";
 import { type ActivityLine } from "../sanctum/ui/ActivityFeed";
 import { ChatPanel } from "../sanctum/ui/ChatPanel";
 import { ConversationMonitor } from "../sanctum/ui/ConversationMonitor";
@@ -217,20 +218,14 @@ export function SanctumPage() {
           );
         })
         .catch(() => undefined);
-      void apiGet<{ desks: { agent_code: string; state: string; block_reason: string | null }[] }>(
+      void apiGet<{ desks: DeskRun[] }>(
         "/api/v1/desks/runs",
       )
         .then((body) => {
           if (stop) {
             return;
           }
-          const crypto = body.desks.find((row) => row.agent_code === "CRYPTO-01");
-          if (!crypto) {
-            setDeskLine("CRYPTO-01 has not reported. No order is sent.");
-            return;
-          }
-          const reason = crypto.block_reason ? ` (${crypto.block_reason})` : "";
-          setDeskLine(`CRYPTO-01 is ${crypto.state}${reason}. Paper only. No order is sent.`);
+          setDeskLine(deskLineFrom(body.desks));
         })
         .catch(() => undefined);
     };

@@ -82,10 +82,14 @@ def test_compose_publishes_loopback_only_and_ci_asks_for_no_cloud_credentials() 
 
 MAC01_DIR = ROOT / "services" / "quant" / "veytrix_quant" / "mac01"
 MAC01_ADAPTERS = {MAC01_DIR / "alpaca_trading.py", MAC01_DIR / "alpaca_data.py"}
+# The one approved price feed. It may name Alpaca's market-data host and no other.
+EQUITY_BARS = ROOT / "services" / "market-data" / "veytrix_market" / "equity_bars.py"
 
 
 def test_alpaca_is_reachable_only_from_the_mac01_adapters() -> None:
-    """Only the two MAC-01 adapters may import alpaca-py. No module names an Alpaca host."""
+    """Only the two MAC-01 adapters may import alpaca-py. No module names a trading host."""
+
+    assert EQUITY_BARS.is_file()
 
     for path in (ROOT / "services").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
@@ -96,7 +100,8 @@ def test_alpaca_is_reachable_only_from_the_mac01_adapters() -> None:
                 continue
             assert not re.search(pattern, lower, re.MULTILINE), f"{path.name} imports {banned}"
         assert "import httpx" not in text, path.name
-        assert "alpaca.markets" not in lower, path.name
+        hosts = set(re.findall(r"[\w.-]*alpaca\.markets", lower))
+        assert hosts == ({"data.alpaca.markets"} if path == EQUITY_BARS else set()), path.name
         assert "url_override" not in lower, path.name
 
 
@@ -116,11 +121,31 @@ def test_quant_package_does_not_use_urlopen() -> None:
 
 
 def test_market_package_does_not_call_a_broker() -> None:
-    """Public Coinbase candles are allowed. Broker clients are not."""
+    """Public Coinbase candles and one read-only bar feed are allowed. Broker clients are not."""
 
     for path in (ROOT / "services" / "market-data").rglob("*.py"):
         text = path.read_text(encoding="utf-8").lower()
         for banned in ("binance", "broker", "ccxt", "alpaca"):
+            if path == EQUITY_BARS and banned == "alpaca":
+                continue
             assert banned not in text, path.name
         if path.name != "coinbase.py":
             assert "urlopen" not in text, path.name
+        if path.name != "coinbase.py" and path != EQUITY_BARS:
+            assert "urllib.request" not in text, path.name
+
+
+def test_equity_feed_only_reads() -> None:
+    """The feed sends GET, uses paper keys, and has no order path."""
+
+    text = EQUITY_BARS.read_text(encoding="utf-8")
+    assert set(re.findall(r"https?://[^\s\"']+", text)) == {
+        "https://data.alpaca.markets/v2/stocks/bars"
+    }
+    assert re.findall(r'method="(\w+)"', text) == ["GET"]
+    assert set(re.findall(r"ALPACA_[A-Z_]+", text)) == {
+        "ALPACA_PAPER_API_KEY",
+        "ALPACA_PAPER_SECRET_KEY",
+    }
+    for banned in ("/orders", "/positions", "/account", "data="):
+        assert banned not in text, banned
