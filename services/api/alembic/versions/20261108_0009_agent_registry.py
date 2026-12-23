@@ -314,12 +314,13 @@ def upgrade() -> None:
     for table in ("agents", "agent_permissions", "agent_runs"):
         op.execute(sa.text(f"ALTER TABLE private.{table} ENABLE ROW LEVEL SECURITY"))
         op.execute(sa.text(f"ALTER TABLE private.{table} FORCE ROW LEVEL SECURITY"))
+        # CURRENT_USER is `veytrix` locally and `postgres` on Railway. Do not name either one.
         op.execute(
             sa.text(
                 f"""
                 CREATE POLICY {table}_local_role ON private.{table}
                 FOR ALL
-                TO veytrix
+                TO CURRENT_USER
                 USING (true)
                 WITH CHECK (true)
                 """

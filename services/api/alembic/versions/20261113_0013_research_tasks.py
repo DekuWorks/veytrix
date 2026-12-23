@@ -85,7 +85,7 @@ def upgrade() -> None:
             """
             CREATE POLICY research_tasks_local_role ON private.research_tasks
             FOR ALL
-            TO veytrix
+            TO CURRENT_USER
             USING (true)
             WITH CHECK (true)
             """
