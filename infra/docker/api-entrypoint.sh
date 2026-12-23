@@ -9,5 +9,6 @@ else
   echo "Alembic upgrade skipped: VEYTRIX_ENV is not local." >&2
 fi
 
-# 0.0.0.0 is the container interface. Compose publishes 127.0.0.1 on the host.
-exec uvicorn veytrix_api.main:app --host 0.0.0.0 --port 8000 --no-access-log
+# An empty host listens on IPv4 and IPv6. Railway's private network can use either.
+# Compose publishes 127.0.0.1 only, and the hosted API has no public URL.
+exec uvicorn veytrix_api.main:app --host "" --port "${PORT:-8000}" --no-access-log --no-server-header
