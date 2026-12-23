@@ -7,6 +7,9 @@ import { HOSTED_BUILD } from "./api/base";
 export const WHERE = HOSTED_BUILD ? "on the private Veytrix server" : "on this machine";
 export const DATABASE = HOSTED_BUILD ? "the private Veytrix database" : "the local database";
 
+/** Labels for Veytrix's own audit rows. */
+export const OWN_RECORDS = HOSTED_BUILD ? "Veytrix" : "Local";
+
 export const RUNNER_NOTICE = HOSTED_BUILD
   ? "Orders are placed only by the MAC-01 scheduled runner, never from this page."
   : "Orders are placed only by the scheduled runner on this machine.";

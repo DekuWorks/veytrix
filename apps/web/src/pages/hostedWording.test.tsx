@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -77,7 +77,7 @@ function show(page: ReactElement) {
 }
 
 const FALSE_WHEN_HOSTED =
-  /this machine|loopback|local-only|not authenticated|authentication is not configured|local (database|process|posture|api|config|diagnostics|research)|from this branch|mode: development/i;
+  /this machine|loopback|local-only|not authenticated|authentication is not configured|local (audit|size|database|process|posture|api|config|diagnostics|research)|from this branch|mode: development/i;
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -128,6 +128,15 @@ describe("hosted wording", () => {
       .map(([path]) => path.replace(/^(\.\.|\.)\//, ""))
       .sort();
     expect(found).toEqual(["OverviewPage.tsx", "content.ts"]);
+  });
+
+  it.each([
+    ["Activity", "Veytrix audit"],
+    ["Logs", /^Veytrix size rows only\./],
+  ])("labels stored rows as Veytrix's own under %s", (rail, text) => {
+    show(<SanctumPage />);
+    fireEvent.click(screen.getByRole("button", { name: rail }));
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   it("keeps the no-order wording on the hosted pages", () => {

@@ -9,6 +9,7 @@ import {
   type AuditLogListResponse,
   type SystemStatusResponse,
 } from "../api/types";
+import { OWN_RECORDS } from "../content";
 import { isRegistry } from "../sanctum/activity";
 import { deskLineFrom, type DeskRun } from "../sanctum/deskLine";
 import { type ActivityLine } from "../sanctum/ui/ActivityFeed";
@@ -614,7 +615,7 @@ export function SanctumPage() {
             <div id="sanctum-floor" className="alt-view">
               <h2>Live activity feed</h2>
               <FeedList lines={feedLines} />
-              <h2 className="view-gap">Local audit</h2>
+              <h2 className="view-gap">{OWN_RECORDS} audit</h2>
               {auditLines.length === 0 ? (
                 <p className="sx-note">No audit rows yet. No order is sent.</p>
               ) : (
@@ -632,7 +633,7 @@ export function SanctumPage() {
           {rail === "logs" ? (
             <div id="sanctum-floor" className="alt-view">
               <h2>Audit log</h2>
-              <p className="sx-note">Local size rows only. No payment log is invented. No order is sent.</p>
+              <p className="sx-note">{OWN_RECORDS} size rows only. No payment log is invented. No order is sent.</p>
               {logs.length === 0 ? (
                 <p className="sx-note">No audit rows yet.</p>
               ) : (
