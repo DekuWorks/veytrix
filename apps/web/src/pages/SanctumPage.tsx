@@ -19,6 +19,7 @@ import { ORIGIN_TAG } from "../comms/types";
 import { Icon } from "../sanctum/ui/Icon";
 import { LogPanel, type SanctumLog } from "../sanctum/ui/LogPanel";
 import { SkyFloor } from "../sanctum/ui/SkyFloor";
+import { nextBoardroom } from "../sanctum/wednesday";
 import {
   type CameraName,
   type RailId,
@@ -159,6 +160,7 @@ export function SanctumPage() {
   const [claude, setClaude] = useState("disconnected");
   const [speechOrigin, setSpeechOrigin] = useState("simulated");
   const [clock, setClock] = useState("");
+  const [boardroom, setBoardroom] = useState(() => nextBoardroom(new Date()));
   const [following, setFollowing] = useState(false);
   const [monitorFollow, setMonitorFollow] = useState<string | null>(null);
   const [activity, setActivity] = useState<Record<string, string>>({});
@@ -239,7 +241,11 @@ export function SanctumPage() {
 
   useEffect(() => {
     document.title = "Sanctum · Veytrix";
-    const tick = () => setClock(formatClock(new Date()));
+    const tick = () => {
+      const now = new Date();
+      setClock(formatClock(now));
+      setBoardroom(nextBoardroom(now));
+    };
     tick();
     const clockId = window.setInterval(tick, 30_000);
     let cancelled = false;
@@ -549,7 +555,7 @@ export function SanctumPage() {
           {showFloor && rail === "boardroom" ? (
             <aside className="floor-note">
               <h2>Wednesday boardroom</h2>
-              <p>12 Nov 2026, 9:00 AM EST</p>
+              <p>{boardroom}</p>
               <p>
                 Convene a session from Conversations. No calendar event is created. No order is sent.
               </p>
@@ -788,7 +794,7 @@ export function SanctumPage() {
           <div>
             <p className="sx-k">Next Event</p>
             <strong>Wednesday Boardroom</strong>
-            <p className="sx-k">Nov 12, 2026 • 9:00 AM EST</p>
+            <p className="sx-k">{boardroom}</p>
           </div>
         </div>
         <div className="sx-health">

@@ -10,7 +10,7 @@ import {
 } from "./floor";
 import { findPath } from "./pathfinding";
 import { renderAgent } from "./sprites";
-import { nextWednesday } from "./wednesday";
+import { nextBoardroom, nextWednesday } from "./wednesday";
 
 const desk = {
   code: "DAY-01" as const,
@@ -117,6 +117,22 @@ describe("sanctum wednesday", () => {
     expect(nextWednesday(new Date("2026-11-09T16:00:00Z"))).toBe("2026-11-11");
     expect(nextWednesday(new Date("2026-11-11T16:00:00Z"))).toBe("2026-11-11");
     expect(nextWednesday(new Date("2026-11-12T16:00:00Z"))).toBe("2026-11-18");
+  });
+
+  it.each([
+    ["a Wednesday before 9:00", "2026-12-23T13:59:59Z", "Dec 23, 2026 • 9:00 AM EST"],
+    ["a Wednesday at 9:00", "2026-12-23T14:00:00Z", "Dec 30, 2026 • 9:00 AM EST"],
+    ["a Wednesday after 9:00", "2026-12-23T16:11:00Z", "Dec 30, 2026 • 9:00 AM EST"],
+    ["Wednesday night, already Thursday in UTC", "2026-12-24T03:00:00Z", "Dec 30, 2026 • 9:00 AM EST"],
+    ["Tuesday night, already Wednesday in UTC", "2026-12-23T03:00:00Z", "Dec 23, 2026 • 9:00 AM EST"],
+    ["just after midnight on Wednesday", "2026-12-23T05:30:00Z", "Dec 23, 2026 • 9:00 AM EST"],
+    ["the end of the year", "2026-12-31T17:00:00Z", "Jan 6, 2027 • 9:00 AM EST"],
+    ["the week clocks go forward", "2027-03-11T17:00:00Z", "Mar 17, 2027 • 9:00 AM EDT"],
+    ["the week clocks go back", "2027-11-04T16:00:00Z", "Nov 10, 2027 • 9:00 AM EST"],
+    ["a summer Wednesday before 9:00", "2027-07-07T12:59:00Z", "Jul 7, 2027 • 9:00 AM EDT"],
+    ["a summer Wednesday after 9:00", "2027-07-07T13:00:00Z", "Jul 14, 2027 • 9:00 AM EDT"],
+  ])("shows the next boardroom on %s", (_name, now, expected) => {
+    expect(nextBoardroom(new Date(now))).toBe(expected);
   });
 });
 
