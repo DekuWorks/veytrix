@@ -18,6 +18,7 @@ import hashlib
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -25,6 +26,9 @@ from veytrix_api.comms import facts as fx
 from veytrix_api.comms import roster, safety, store
 from veytrix_api.comms.envelope import Citation
 from veytrix_api.models import ConversationRow, MessageRow
+
+NEW_YORK = ZoneInfo("America/New_York")
+WEDNESDAY = 2
 
 SUP = roster.SUPERVISOR
 RISK = roster.RISK
@@ -434,6 +438,16 @@ def _close_out(
     )
 
 
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def is_boardroom_day(now: datetime) -> bool:
+    """True on a Wednesday in New York, the calendar the web page uses for the next session."""
+
+    return now.astimezone(NEW_YORK).weekday() == WEDNESDAY
+
+
 def run_boardroom(
     db: Session,
     conv: ConversationRow,
@@ -447,7 +461,7 @@ def run_boardroom(
     all_facts = {code: fx.desk_facts(db, code) for code in speakers}
     votes: dict[str, int] = {}
     stopped: str | None = None
-    wednesday = datetime.now(UTC).weekday() == 2
+    wednesday = is_boardroom_day(_now())
     try:
         run.say(
             SUP,
