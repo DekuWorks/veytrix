@@ -30,7 +30,7 @@ Bad:
 
 - There is now a public address to attack, and a monthly bill.
 - Railway can technically read the paper keys, the Anthropic key, and the database.
-- Someone who fails to sign in 30 times in 15 minutes can stop the owner signing in for a while. Existing sessions keep working.
+- Someone who fails to sign in 30 times in 15 minutes can stop the owner signing in for a while. Existing sessions keep working, and a command inside the API container clears the failures.
 - A lost phone means making new login values on the Mac.
 - A merged migration changes the hosted database without another prompt. A failed one stops the deploy, but a wrong one that succeeds needs a backup restore.
 

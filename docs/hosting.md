@@ -23,11 +23,7 @@ This starts billing, so it needs your approval first.
 
 ## Enter the secrets
 
-Run this in your own terminal. It asks for a password, sets up your authenticator app, and puts each value on the clipboard for you to paste. It prints no secret.
-
-```bash
-.venv/bin/python scripts/create_owner_login.py
-```
+Create the login first, as described in "Signing in" below. It gives you the first two values.
 
 | Service        | Variable                      | Value                                                   |
 | -------------- | ----------------------------- | ------------------------------------------------------- |
@@ -39,6 +35,35 @@ Run this in your own terminal. It asks for a password, sets up your authenticato
 | worker         | `VEYTRIX_SEC_CONTACT`         | An email address. The SEC asks each client to send one. |
 
 Mark each one as sealed, then deploy. Until the login values and the web domain exist, the API refuses to start. That is deliberate.
+
+## Signing in
+
+### First setup, once
+
+Have your phone and the Railway page for the **api** service ready.
+
+1. Open the Mac's **Terminal** app and a new window. Do not use an editor's built-in terminal, because it can keep a copy of the screen.
+2. Run:
+
+   ```bash
+   cd ~/Developer/veytrix-hosted
+   .venv/bin/python scripts/create_owner_login.py
+   ```
+
+3. Choose a password of at least 14 characters and save it in your password manager.
+4. Scan the QR code with your phone. The iPhone camera offers to add it to Passwords. Google Authenticator and similar apps also work.
+5. Type the 6-digit code that the phone shows. The QR code is then erased, along with that window's history.
+6. Paste the two values into Railway when the script asks. It puts each one on the clipboard.
+
+The QR code holds the key to your login. Do not photograph it, share the screen, or record it. If you cannot scan it, the same key is on the clipboard to paste into the app.
+
+### Every time after that
+
+1. Open the site.
+2. Enter your password. Your password manager can fill it in.
+3. Enter the 6-digit code from the app, then choose **Sign in**.
+
+Each code works once and changes every 30 seconds. You stay signed in for up to 7 days, or until 24 hours pass without use. **Sign out** ends it at once.
 
 ## Check it
 
@@ -60,6 +85,16 @@ Railway creates Postgres 18. CI and Compose use 16, and the tests pass on both.
 ## If something goes wrong
 
 - **A deploy stops at the pre-deploy step:** the `api` deploy log has the reason. The old version is still running.
+- **"Too many failed attempts":** wait 15 minutes. If a stranger is causing it, clear the failures from this Mac, then sign in straight away:
+
+  ```bash
+  railway ssh --service api -- python -m veytrix_api.unlock_login
+  ```
+
+  Run it in the folder that is linked to the Veytrix project. It prints how many failed attempts it removed. It does not change your login or end a session, and the limits stay on, so a stranger who keeps trying can lock it again. The first time, Railway asks to register an SSH key. This only works while the api service is running.
+
+> > > > > > > 85ceacd (Explain signing in and clearing a lockout)
+
 - **Lost phone or password:** run the script again and replace both values. Every session ends.
 - **Suspected break-in:** remove the web domain first, then replace the login values and the keys.
 - **Chat says the AI budget is used up:** the API process allows 6 Claude replies, then answers from stored records until it restarts. The worker has its own limit of 12 calls and $0.12 a day.

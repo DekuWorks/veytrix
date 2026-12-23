@@ -9,7 +9,7 @@ This is a local research process with a private hosted mode, not a hardened serv
 - The cookie is `__Host-` prefixed, `Secure`, `HttpOnly`, and `SameSite=Strict`.
 - Every path is private except `GET /api/v1/health` and `POST /api/v1/auth/login`. A test walks every route.
 - Writes need the exact site origin. That is the CSRF control.
-- Five failures in 15 minutes block an address. Thirty block everyone, so a stranger can lock you out of signing in for a while. Existing sessions keep working.
+- Five failures in 15 minutes block an address. Thirty block everyone, so a stranger can lock you out of signing in for a while. Existing sessions keep working, and `python -m veytrix_api.unlock_login` clears the failures from inside the API container. No route can run it.
 - The API trusts `X-Real-IP` in hosted mode because only the web service can reach it. Giving the API a public URL would break that.
 - Limits: the request rate limit is per process, there is no recovery code, and no outside review has been done. To recover a lost phone, make new login values.
 
