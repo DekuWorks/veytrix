@@ -13,6 +13,7 @@ import hmac
 import secrets
 import struct
 from dataclasses import dataclass
+from urllib.parse import quote, urlencode
 
 SCRYPT_N = 2**15
 SCRYPT_R = 8
@@ -26,6 +27,8 @@ MAX_PASSWORD_LENGTH = 256
 TOTP_SECRET_BYTES = 20
 TOTP_STEP_SECONDS = 30
 TOTP_DIGITS = 6
+TOTP_ISSUER = "Veytrix"
+TOTP_ACCOUNT = "owner"
 
 
 class CredentialError(ValueError):
@@ -103,6 +106,17 @@ def parse_totp_secret(stored: str) -> bytes:
     if len(raw) < TOTP_SECRET_BYTES:
         raise CredentialError("The authenticator secret is too short.")
     return raw
+
+
+def otpauth_uri(secret: str) -> str:
+    """The address an authenticator app reads from a QR code. It contains the secret.
+
+    SHA-1, six digits and 30 seconds are the format's defaults, so they are left out.
+    """
+
+    parse_totp_secret(secret)
+    query = urlencode({"secret": secret.strip().upper(), "issuer": TOTP_ISSUER})
+    return f"otpauth://totp/{quote(TOTP_ISSUER)}:{quote(TOTP_ACCOUNT)}?{query}"
 
 
 def totp_code(secret: bytes, step: int) -> str:
