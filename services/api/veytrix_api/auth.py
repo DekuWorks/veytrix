@@ -29,6 +29,7 @@ from veytrix_api.credentials import (
     parse_totp_secret,
     verify_password,
 )
+from veytrix_api.middleware import HEALTH_ROUTE
 from veytrix_api.models import LoginAttemptRow, OwnerSessionRow
 from veytrix_api.settings import Settings
 
@@ -45,10 +46,10 @@ ATTEMPT_WINDOW = timedelta(minutes=15)
 MAX_FAILURES_PER_CLIENT = 5
 MAX_FAILURES_TOTAL = 30
 ATTEMPT_RETENTION = timedelta(days=30)
-_LOGIN_LOCK = 0x5645595452  # any fixed key; serialises sign-in attempts
+LOGIN_LOCK = 0x5645595452  # any fixed key; serialises sign-in attempts
 
 LOGIN_PATH = "/api/v1/auth/login"
-OPEN_ROUTES = frozenset({("GET", "/api/v1/health"), ("POST", LOGIN_PATH)})
+OPEN_ROUTES = frozenset({HEALTH_ROUTE, ("POST", LOGIN_PATH)})
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
@@ -99,7 +100,7 @@ def sign_in(
     moment = now or datetime.now(UTC)
     client_hash = _digest(client)
     # One attempt at a time, so parallel guesses cannot all pass the same count.
-    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _LOGIN_LOCK})
+    db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": LOGIN_LOCK})
     since = moment - ATTEMPT_WINDOW
     if (
         _failures(db, since, client_hash) >= MAX_FAILURES_PER_CLIENT

@@ -328,3 +328,22 @@ def test_login_logs_hold_no_secret(client: TestClient, caplog: pytest.LogCapture
     logged = json.dumps([record.__dict__ for record in caplog.records], default=str)
     assert "/api/v1/auth/login" in logged
     assert PASSWORD not in logged and token not in logged
+
+
+def test_only_a_get_of_health_skips_the_rate_limit() -> None:
+    from veytrix_api.settings import DEFAULT_DATABASE_URL, Settings
+
+    local = Settings(
+        veytrix_env="local", database_url=DEFAULT_DATABASE_URL, rate_limit_per_minute=2
+    )
+    for settings in (hosted_settings(rate_limit_per_minute=2), local):
+        for method in ("HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"):
+            application = create_app(settings)
+            with TestClient(application, base_url=ORIGIN) as client:
+                health = "/api/v1/health"
+                statuses = [
+                    client.request(method, health, headers=WRITE).status_code for _ in range(3)
+                ]
+                assert 429 not in statuses[:2] and statuses[2] == 429, (method, statuses)
+                assert [client.get(health).status_code for _ in range(5)] == [200] * 5
+            application.state.engine.dispose()

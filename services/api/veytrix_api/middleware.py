@@ -13,6 +13,8 @@ from collections.abc import Callable
 from veytrix_api.logging_config import correlation_id_var
 from veytrix_api.ratelimit import ProcessLocalRateLimiter
 
+# The one route a probe may call freely. `auth.py` opens the same method and path.
+HEALTH_ROUTE = ("GET", "/api/v1/health")
 _CORRELATION_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 logger = logging.getLogger("veytrix")
 
@@ -91,7 +93,7 @@ class CorrelationMiddleware:
 
 
 class RateLimitMiddleware:
-    """Counts requests in this process. `/api/v1/health` is exempt so a probe can stay cheap."""
+    """Counts requests in this process. Only `GET /api/v1/health` is exempt, for probes."""
 
     def __init__(
         self, app: Callable, limiter: ProcessLocalRateLimiter, trust_proxy: bool = False
@@ -101,7 +103,7 @@ class RateLimitMiddleware:
         self.trust_proxy = trust_proxy
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] != "http" or scope.get("path") == "/api/v1/health":
+        if scope["type"] != "http" or (scope["method"], scope["path"]) == HEALTH_ROUTE:
             await self.app(scope, receive, send)
             return
         key = client_key(scope, trust_proxy=self.trust_proxy)
