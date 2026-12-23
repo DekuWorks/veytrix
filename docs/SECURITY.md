@@ -17,7 +17,7 @@ This is a local research process with a private hosted mode, not a hardened serv
 
 Compose publishes `5432`, `8000`, and `5173` on `127.0.0.1` only. Anyone who can already run code as the local user can call the API. That is not authentication. Diagnostics reports `auth: not_configured`, and the UI says the same thing.
 
-The API refuses to boot outside that local posture, including when live broker mode is requested. Alembic refuses the same way. The database host must be loopback or the Compose name `postgres`.
+In local mode the database host must be loopback or the Compose name `postgres`. In hosted mode it must be on Railway's private network. The API refuses to boot otherwise, and in either mode when live broker mode is requested. Alembic uses the same check.
 
 CORS allows `http://127.0.0.1:5173` and `http://localhost:5173`, with credentials disabled. There are no cookies. A CSRF token is not implemented. When a session cookie is added later, the likely control is a same-site cookie plus a synchroniser token. That control does not exist yet.
 

@@ -16,6 +16,7 @@ The desks stop when the owner's Mac stops, so the 30-day paper record cannot sta
 - Every path is private unless it is in `OPEN_ROUTES`, which holds the health check and the login.
 - Sessions are database rows, so signing out works at once and a restart does not sign the owner out.
 - A write must carry the exact site origin.
+- The API's pre-deploy command updates the database tables before each new version starts. The owner approved automatic updates on 23 December 2026.
 - Paper only. `VEYTRIX_ENABLE_LIVE_BROKER`, `VEYTRIX_MODE=live`, and the live authorisation constant refuse boot in both environments.
 
 ## Consequences
@@ -31,6 +32,7 @@ Bad:
 - Railway can technically read the paper keys, the Anthropic key, and the database.
 - Someone who fails to sign in 30 times in 15 minutes can stop the owner signing in for a while. Existing sessions keep working.
 - A lost phone means making new login values on the Mac.
+- A merged migration changes the hosted database without another prompt. A failed one stops the deploy, but a wrong one that succeeds needs a backup restore.
 
 ## Alternatives considered
 

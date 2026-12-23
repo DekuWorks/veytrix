@@ -50,7 +50,7 @@ bash scripts/check.sh
 
 Python 3.12 or newer. The Docker image uses `python:3.12-slim`. Node 22 is used for the web app.
 
-Alembic: `alembic -c services/api/alembic.ini upgrade head` for a local or hosted configuration. Never run it against the hosted database by hand.
+Alembic: `alembic -c services/api/alembic.ini upgrade head` for a local or hosted configuration. Never run it against the hosted database by hand. The pre-deploy command in `.railway/railway.ts` does that. A migration must not name a database user: use `CURRENT_USER`, because Railway's user is `postgres`.
 
 ## Honesty
 

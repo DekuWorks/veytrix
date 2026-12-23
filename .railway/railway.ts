@@ -5,9 +5,9 @@ import { defineRailway, github, postgres, project, service } from "railway/iac";
  * created by hand in Railway. Secrets are typed into Railway and listed under
  * `ignore`, so this file never reads, holds, or overwrites one.
  *
- * NOT COMPLETE: `api` has no pre-deploy migration step yet. The owner has to
- * approve adding it. Until then a new database has no tables, and the API and
- * worker cannot do anything useful. See docs/hosting.md.
+ * `api` updates the database tables before each new version starts, so a merged
+ * migration reaches the hosted database without another prompt. The owner
+ * approved that on 23 December 2026. See docs/hosting.md.
  *
  * Preview with `railway config plan`. `apply` starts billing, so the owner approves it first.
  */
@@ -53,9 +53,13 @@ export default defineRailway(() => {
   const api = service("api", {
     source,
     build: pythonBuild,
+    // Brings the tables up to date before a new version starts. If it fails or
+    // runs past the timeout, Railway keeps the old version. The worker waits.
+    preDeploy: "alembic -c /app/services/api/alembic.ini upgrade head",
     healthcheck: "/api/v1/health",
     healthcheckTimeout: 120,
     deploy: {
+      preDeployTimeoutSeconds: 300,
       restartPolicyType: "ON_FAILURE",
       restartPolicyMaxRetries: 10,
       limitOverride: limits(512, 1),
