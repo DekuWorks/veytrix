@@ -1,4 +1,4 @@
-"""Caller identity for lockout and the rate limit must ignore a forged X-Real-IP."""
+"""Lockout and the rate limit trust X-Real-IP only from the known web proxy."""
 
 from __future__ import annotations
 
@@ -66,12 +66,14 @@ def test_hosted_boot_needs_the_trusted_proxy() -> None:
         create_app(hosted_settings(trusted_proxy=""))
 
 
-def test_nginx_replaces_a_caller_supplied_real_ip() -> None:
+def test_nginx_forwards_the_incoming_real_ip() -> None:
     text = NGINX_TEMPLATE.read_text(encoding="utf-8")
-    assert "$http_x_real_ip" not in text
-    assert "map $http_x_real_ip" not in text
-    assert "proxy_set_header X-Real-IP $remote_addr;" in text
-    assert "proxy_set_header X-Forwarded-For $remote_addr;" in text
+    assert "map $http_x_real_ip $caller_ip" in text
+    assert "default $http_x_real_ip;" in text
+    assert '""      $remote_addr;' in text
+    assert "proxy_set_header X-Real-IP $caller_ip;" in text
+    assert "proxy_set_header X-Forwarded-For $caller_ip;" in text
+    assert "proxy_set_header X-Real-IP $remote_addr;" not in text
 
 
 @pytest.fixture(scope="module")
@@ -176,7 +178,7 @@ def _render_nginx(template: str, *, port: int, upstream: str, resolvers: str) ->
 
 
 @pytest.mark.skipif(shutil.which("nginx") is None, reason="nginx is not installed")
-def test_nginx_forged_real_ip_does_not_reach_the_upstream(tmp_path: Path) -> None:
+def test_nginx_forwards_an_incoming_real_ip_to_the_upstream(tmp_path: Path) -> None:
     nginx = shutil.which("nginx")
     assert nginx is not None
     upstream_port = _free_port()
@@ -240,22 +242,29 @@ def test_nginx_forged_real_ip_does_not_reach_the_upstream(tmp_path: Path) -> Non
         if process.poll() is not None:
             pytest.fail(f"nginx did not start: {last_error}")
 
-        request = (
+        forwarded = (
             f"GET /api/v1/health HTTP/1.1\r\n"
             f"Host: 127.0.0.1\r\n"
-            f"X-Real-IP: {FORGED}\r\n"
-            f"X-Forwarded-For: {FORGED}\r\n"
+            f"X-Real-IP: {CALLER_A}\r\n"
+            f"X-Forwarded-For: {CALLER_A}\r\n"
             f"Connection: close\r\n"
             f"\r\n"
         )
         with socket.create_connection(("127.0.0.1", listen_port), timeout=2) as sock:
-            sock.sendall(request.encode("ascii"))
+            sock.sendall(forwarded.encode("ascii"))
             sock.recv(4096)
         recorded = _HeaderRecorder.recorded
-        assert recorded["x-real-ip"] != FORGED
-        assert recorded["x-forwarded-for"] != FORGED
-        assert recorded["x-real-ip"] in {"127.0.0.1", "::1"}
-        assert recorded["x-forwarded-for"] == recorded["x-real-ip"]
+        assert recorded["x-real-ip"] == CALLER_A
+        assert recorded["x-forwarded-for"] == CALLER_A
+        assert recorded["x-real-ip"] not in {"127.0.0.1", "::1"}
+
+        missing = "GET /api/v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+        with socket.create_connection(("127.0.0.1", listen_port), timeout=2) as sock:
+            sock.sendall(missing.encode("ascii"))
+            sock.recv(4096)
+        fallback = _HeaderRecorder.recorded
+        assert fallback["x-real-ip"] in {"127.0.0.1", "::1"}
+        assert fallback["x-forwarded-for"] == fallback["x-real-ip"]
     finally:
         process.terminate()
         try:

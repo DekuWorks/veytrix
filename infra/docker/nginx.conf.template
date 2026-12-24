@@ -1,6 +1,14 @@
 # Rendered at start by the nginx image. ${PORT}, ${API_UPSTREAM} and
 # ${NGINX_LOCAL_RESOLVERS} come from the environment; every other $name is nginx's own.
 
+# Railway's public edge overwrites X-Real-IP. Forward that value. The socket
+# peer is Railway's proxy, not the visitor. Without an edge header, use the peer.
+# This build has not proven the live overwrite. PENDING.md item 32 stays open.
+map $http_x_real_ip $caller_ip {
+  default $http_x_real_ip;
+  ""      $remote_addr;
+}
+
 server {
   listen ${PORT};
   listen [::]:${PORT};
@@ -32,10 +40,8 @@ server {
     proxy_http_version 1.1;
     proxy_set_header Connection "";
     proxy_set_header Host $host;
-    # Replace any caller-supplied value. The connecting peer is the address
-    # this process can see. A client must not choose X-Real-IP.
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $caller_ip;
+    proxy_set_header X-Forwarded-For $caller_ip;
     proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
 
     # Chat replies are streamed, so nothing may hold them back.
