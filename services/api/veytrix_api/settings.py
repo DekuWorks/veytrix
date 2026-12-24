@@ -135,6 +135,10 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("VEYTRIX_PUBLIC_ORIGIN", "public_origin"),
     )
+    trusted_proxy: str = Field(
+        default="",
+        validation_alias=AliasChoices("VEYTRIX_TRUSTED_PROXY", "trusted_proxy"),
+    )
 
     @field_validator("database_url")
     @classmethod
@@ -228,6 +232,11 @@ def assert_login_configured(settings: Settings) -> None:
         raise BootRefused(
             "Refusing to boot: VEYTRIX_PUBLIC_ORIGIN must look like https://example.com, "
             "in lower case, with no path."
+        )
+    proxy = settings.trusted_proxy.strip()
+    if not proxy or any(char.isspace() for char in proxy) or "/" in proxy:
+        raise BootRefused(
+            "Refusing to boot: VEYTRIX_TRUSTED_PROXY must be the web service host or address."
         )
 
 

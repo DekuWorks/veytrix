@@ -18,10 +18,11 @@ from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session
 
 from comms_helpers import scratch_database
-from hosted_helpers import ORIGIN, hosted_settings
+from hosted_helpers import ORIGIN, WEB_PROXY, hosted_settings
 from veytrix_api.main import create_app
 from veytrix_api.middleware import client_key
 from veytrix_api.models import LoginAttemptRow, OwnerSessionRow
+from veytrix_api.settings import BootRefused
 
 ROOT = Path(__file__).resolve().parents[1]
 NGINX_TEMPLATE = ROOT / "infra" / "docker" / "nginx.conf.template"
@@ -29,19 +30,40 @@ LOGIN = "/api/v1/auth/login"
 WRITE = {"Origin": ORIGIN}
 FORGED = "198.51.100.77"
 PEER = "203.0.113.40"
+CALLER_A = "203.0.113.10"
+CALLER_B = "198.51.100.20"
 
 
 def _hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def test_client_key_ignores_a_forged_real_ip() -> None:
+def test_direct_connection_ignores_a_forged_real_ip() -> None:
     scope = {
         "client": (PEER, 50000),
         "headers": [(b"x-real-ip", FORGED.encode("ascii"))],
     }
-    assert client_key(scope) == PEER
-    assert client_key(scope) != FORGED
+    assert client_key(scope, trusted_proxy=WEB_PROXY) == PEER
+    assert client_key(scope, trusted_proxy=WEB_PROXY) != FORGED
+
+
+def test_trusted_proxy_uses_the_forwarded_caller() -> None:
+    first = {
+        "client": (WEB_PROXY, 50000),
+        "headers": [(b"x-real-ip", CALLER_A.encode("ascii"))],
+    }
+    second = {
+        "client": (WEB_PROXY, 50000),
+        "headers": [(b"x-real-ip", CALLER_B.encode("ascii"))],
+    }
+    assert client_key(first, trusted_proxy=WEB_PROXY) == CALLER_A
+    assert client_key(second, trusted_proxy=WEB_PROXY) == CALLER_B
+    assert client_key(first, trusted_proxy=WEB_PROXY) != client_key(second, trusted_proxy=WEB_PROXY)
+
+
+def test_hosted_boot_needs_the_trusted_proxy() -> None:
+    with pytest.raises(BootRefused, match="VEYTRIX_TRUSTED_PROXY"):
+        create_app(hosted_settings(trusted_proxy=""))
 
 
 def test_nginx_replaces_a_caller_supplied_real_ip() -> None:
@@ -70,7 +92,7 @@ def app(database_url: str) -> Iterator:
     application.state.engine.dispose()
 
 
-def test_forged_real_ip_does_not_change_the_recorded_login_caller(app) -> None:
+def test_direct_forged_real_ip_does_not_change_the_recorded_login_caller(app) -> None:
     with TestClient(app, base_url=ORIGIN, client=(PEER, 50000)) as client:
         response = client.post(
             LOGIN,
@@ -82,6 +104,42 @@ def test_forged_real_ip_does_not_change_the_recorded_login_caller(app) -> None:
         recorded = db.scalars(select(LoginAttemptRow.client_hash)).one()
     assert recorded == _hash(PEER)
     assert recorded != _hash(FORGED)
+
+
+def test_proxy_forwarded_caller_is_recorded_and_distinct(app) -> None:
+    with TestClient(app, base_url=ORIGIN, client=(WEB_PROXY, 50000)) as proxy:
+        first = proxy.post(
+            LOGIN,
+            json={"password": "wrong password here", "code": "000000"},
+            headers={**WRITE, "X-Real-IP": CALLER_A},
+        )
+        second = proxy.post(
+            LOGIN,
+            json={"password": "wrong password here", "code": "000000"},
+            headers={**WRITE, "X-Real-IP": CALLER_B},
+        )
+    assert first.status_code == second.status_code == 401
+    with Session(app.state.engine) as db:
+        recorded = set(db.scalars(select(LoginAttemptRow.client_hash)))
+    assert recorded == {_hash(CALLER_A), _hash(CALLER_B)}
+    assert _hash(WEB_PROXY) not in recorded
+    assert _hash(FORGED) not in recorded
+
+
+def test_proxy_rate_limit_is_per_forwarded_caller(database_url: str) -> None:
+    application = create_app(hosted_settings(rate_limit_per_minute=2))
+    application.state.engine.dispose()
+    application.state.engine = create_engine(database_url)
+    with TestClient(application, base_url=ORIGIN, client=(WEB_PROXY, 50000)) as proxy:
+        first = {"X-Real-IP": CALLER_A}
+        assert [proxy.get("/api/v1/diagnostics", headers=first).status_code for _ in range(3)] == [
+            401,
+            401,
+            429,
+        ]
+        other = proxy.get("/api/v1/diagnostics", headers={"X-Real-IP": CALLER_B})
+        assert other.status_code == 401
+    application.state.engine.dispose()
 
 
 def _free_port() -> int:

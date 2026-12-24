@@ -68,6 +68,7 @@ export default defineRailway(() => {
       ...posture,
       PORT: "8000",
       VEYTRIX_PUBLIC_ORIGIN: "https://${{web.RAILWAY_PUBLIC_DOMAIN}}",
+      VEYTRIX_TRUSTED_PROXY: "${{web.RAILWAY_PRIVATE_DOMAIN}}",
     },
   });
 

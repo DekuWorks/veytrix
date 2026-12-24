@@ -10,7 +10,7 @@ This is a local research process with a private hosted mode, not a hardened serv
 - Every path is private except `GET /api/v1/health` and `POST /api/v1/auth/login`. A test walks every route.
 - Writes need the exact site origin. That is the CSRF control.
 - Five failures in 15 minutes block an address. Thirty block everyone, so a stranger can lock you out of signing in for a while. Existing sessions keep working.
-- Login lockout and the request rate limit use the connecting peer. A caller-supplied `X-Real-IP` is ignored. nginx replaces that header with its own peer before proxying `/api`. Hosted requests all arrive from the web service, so those limits apply to that peer.
+- nginx replaces `X-Real-IP` with its connecting peer before proxying `/api`. The API trusts that header only when the TCP peer is `VEYTRIX_TRUSTED_PROXY`. A header on a direct API connection is ignored. Giving the API a public URL would break that.
 - Limits: the request rate limit is per process, there is no recovery code, and no outside review has been done. To recover a lost phone, make new login values.
 
 ## What protects the machine

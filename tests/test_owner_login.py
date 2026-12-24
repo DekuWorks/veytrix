@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session
 
 from comms_helpers import scratch_database
-from hosted_helpers import ORIGIN, PASSWORD, hosted_settings, login_values
+from hosted_helpers import ORIGIN, PASSWORD, WEB_PROXY, hosted_settings, login_values
 from veytrix_api import auth
 from veytrix_api.credentials import parse_totp_secret, totp_code
 from veytrix_api.main import create_app
@@ -69,16 +69,22 @@ def every_path(app) -> list[str]:
     return sorted(paths)
 
 
-def test_every_route_is_private_except_health_and_login(app, client: TestClient) -> None:
+def test_every_route_is_private_except_health_and_login(app) -> None:
     paths = every_path(app)
     assert len(paths) > 50
     opened = set()
-    for path in paths:
-        url = path.replace("{", "").replace("}", "")
-        for method in METHODS:
-            response = client.request(method, url, headers=WRITE)
-            if response.status_code != 401:
-                opened.add((method, path))
+    seen = 0
+    with TestClient(app, base_url=ORIGIN, client=(WEB_PROXY, 50000)) as client:
+        for path in paths:
+            url = path.replace("{", "").replace("}", "")
+            for method in METHODS:
+                # nginx would set a caller address. A fresh one keeps the burst
+                # from standing in for the login check.
+                caller = {"X-Real-IP": f"203.0.{seen // 250}.{seen % 250}"}
+                seen += 1
+                response = client.request(method, url, headers={**WRITE, **caller})
+                if response.status_code != 401:
+                    opened.add((method, path))
     assert opened == {("GET", "/api/v1/health"), ("POST", LOGIN)}
 
 

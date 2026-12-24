@@ -10,6 +10,7 @@ from veytrix_api.settings import Settings
 ORIGIN = "https://veytrix.example"
 PASSWORD = "correct horse battery staple"
 HOSTED_URL = "postgresql://veytrix:local-dev-only@postgres.railway.internal:5432/veytrix"
+WEB_PROXY = "192.0.2.10"
 
 
 @lru_cache
@@ -27,5 +28,6 @@ def hosted_settings(**overrides: object) -> Settings:
         "owner_password_hash": password_hash,
         "owner_totp_secret": totp_secret,
         "public_origin": ORIGIN,
+        "trusted_proxy": WEB_PROXY,
     }
     return Settings(**{**values, **overrides})

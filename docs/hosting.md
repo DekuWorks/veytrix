@@ -46,7 +46,7 @@ Mark each one as sealed, then deploy. Until the login values and the web domain 
 2. Sign in from your phone with the Mac off.
 3. The Sanctum page shows Crypto, Stock and ETF with a source and a date.
 4. Restart the worker. The desks report again within a minute.
-5. Sign in with a made-up `X-Real-IP` header, then check that the stored attempt did not use that made-up address. If it did, sign-in limits can be dodged.
+5. Sign in with a made-up `X-Real-IP` header, then check that the stored attempt used your real address. If it did not, sign-in limits can be dodged.
 6. Restore one database backup into a scratch database, so you know that it works.
 
 ## How the database is updated
