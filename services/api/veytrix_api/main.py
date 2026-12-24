@@ -75,7 +75,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = active
     app.state.engine = create_db_engine(active)
-    app.state.limiter = ProcessLocalRateLimiter(active.rate_limit_per_minute)
+    # Hosted callers share the web-service peer, so the burst must cover the
+    # configured minute budget. Local mode keeps the loopback desk burst.
+    burst = active.rate_limit_per_minute if active.hosted else None
+    app.state.limiter = ProcessLocalRateLimiter(active.rate_limit_per_minute, burst=burst)
 
     router = APIRouter(prefix="/api/v1")
     router.include_router(system.router)
@@ -103,7 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The last middleware added runs first: correlation, then the rate limit, then sign-in.
     if active.hosted:
         app.add_middleware(OwnerAuthMiddleware, settings=active)
-    app.add_middleware(RateLimitMiddleware, limiter=app.state.limiter, trust_proxy=active.hosted)
+    app.add_middleware(RateLimitMiddleware, limiter=app.state.limiter)
     app.add_middleware(CorrelationMiddleware)
     if active.hosted:
         # The web service proxies /api on its own origin, so no cross-origin access is needed.

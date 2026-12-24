@@ -1,12 +1,6 @@
 # Rendered at start by the nginx image. ${PORT}, ${API_UPSTREAM} and
 # ${NGINX_LOCAL_RESOLVERS} come from the environment; every other $name is nginx's own.
 
-# Railway's edge sets X-Real-IP. Without an edge, use the peer address.
-map $http_x_real_ip $caller_ip {
-  default $http_x_real_ip;
-  ""      $remote_addr;
-}
-
 server {
   listen ${PORT};
   listen [::]:${PORT};
@@ -38,8 +32,10 @@ server {
     proxy_http_version 1.1;
     proxy_set_header Connection "";
     proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $caller_ip;
-    proxy_set_header X-Forwarded-For $caller_ip;
+    # Replace any caller-supplied value. The connecting peer is the address
+    # this process can see. A client must not choose X-Real-IP.
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
 
     # Chat replies are streamed, so nothing may hold them back.

@@ -92,19 +92,19 @@ def test_no_hosted_response_claims_to_be_local(hosted: TestClient) -> None:
     ]
     assert len(paths) > 25
     wrong = {}
-    for index, path in enumerate(["/api/v1/openapi.json", *paths, *PRICE_PATHS]):
-        response = hosted.get(path, headers={"X-Real-IP": f"203.0.113.{index}"})
+    for path in ["/api/v1/openapi.json", *paths, *PRICE_PATHS]:
+        response = hosted.get(path)
         assert response.status_code == 200, (path, response.text)
         found = FALSE_WHEN_HOSTED.findall(response.text)
         if found:
             wrong[path] = found
     assert wrong == {}
 
-    posture = hosted.get("/api/v1/providers/posture", headers={"X-Real-IP": "198.51.100.1"})
+    posture = hosted.get("/api/v1/providers/posture")
     assert posture.json()["runtime_mode"] == "paper"
 
     for path in PRICE_PATHS:
-        body = hosted.get(path, headers={"X-Real-IP": "198.51.100.2"}).json()
+        body = hosted.get(path).json()
         text = body.get("disclaimer") or body["note"]
         assert "for the signed-in owner only" in text
         assert "No order is sent" in text
