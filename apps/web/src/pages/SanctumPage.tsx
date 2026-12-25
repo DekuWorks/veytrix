@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
+import { HOSTED_BUILD } from "../api/base";
 import { apiGet, apiPost } from "../api/client";
 import {
   type AgentCode,
@@ -8,7 +9,9 @@ import {
   type AuditLogListResponse,
   type SystemStatusResponse,
 } from "../api/types";
+import { OWN_RECORDS } from "../content";
 import { isRegistry } from "../sanctum/activity";
+import { deskLineFrom, type DeskRun } from "../sanctum/deskLine";
 import { type ActivityLine } from "../sanctum/ui/ActivityFeed";
 import { ChatPanel } from "../sanctum/ui/ChatPanel";
 import { ConversationMonitor } from "../sanctum/ui/ConversationMonitor";
@@ -18,6 +21,7 @@ import { ORIGIN_TAG } from "../comms/types";
 import { Icon } from "../sanctum/ui/Icon";
 import { LogPanel, type SanctumLog } from "../sanctum/ui/LogPanel";
 import { SkyFloor } from "../sanctum/ui/SkyFloor";
+import { nextBoardroom } from "../sanctum/wednesday";
 import {
   type CameraName,
   type RailId,
@@ -156,8 +160,10 @@ export function SanctumPage() {
   const [logs, setLogs] = useState<SanctumLog[]>([]);
   const [health, setHealth] = useState<string>("unread");
   const [claude, setClaude] = useState("disconnected");
+  const [mode, setMode] = useState("unknown");
   const [speechOrigin, setSpeechOrigin] = useState("simulated");
   const [clock, setClock] = useState("");
+  const [boardroom, setBoardroom] = useState(() => nextBoardroom(new Date()));
   const [following, setFollowing] = useState(false);
   const [monitorFollow, setMonitorFollow] = useState<string | null>(null);
   const [activity, setActivity] = useState<Record<string, string>>({});
@@ -217,20 +223,14 @@ export function SanctumPage() {
           );
         })
         .catch(() => undefined);
-      void apiGet<{ desks: { agent_code: string; state: string; block_reason: string | null }[] }>(
+      void apiGet<{ desks: DeskRun[] }>(
         "/api/v1/desks/runs",
       )
         .then((body) => {
           if (stop) {
             return;
           }
-          const crypto = body.desks.find((row) => row.agent_code === "CRYPTO-01");
-          if (!crypto) {
-            setDeskLine("CRYPTO-01 has not reported. No order is sent.");
-            return;
-          }
-          const reason = crypto.block_reason ? ` (${crypto.block_reason})` : "";
-          setDeskLine(`CRYPTO-01 is ${crypto.state}${reason}. Paper only. No order is sent.`);
+          setDeskLine(deskLineFrom(body.desks));
         })
         .catch(() => undefined);
     };
@@ -244,7 +244,11 @@ export function SanctumPage() {
 
   useEffect(() => {
     document.title = "Sanctum · Veytrix";
-    const tick = () => setClock(formatClock(new Date()));
+    const tick = () => {
+      const now = new Date();
+      setClock(formatClock(now));
+      setBoardroom(nextBoardroom(now));
+    };
     tick();
     const clockId = window.setInterval(tick, 30_000);
     let cancelled = false;
@@ -287,6 +291,13 @@ export function SanctumPage() {
           setSpeechOrigin("simulated");
         }
       });
+    void apiGet<{ runtime_mode?: unknown }>("/api/v1/providers/posture")
+      .then((body) => {
+        if (!cancelled && (body.runtime_mode === "development" || body.runtime_mode === "paper")) {
+          setMode(body.runtime_mode);
+        }
+      })
+      .catch(() => undefined);
     void apiGet<{ personas?: Record<string, string> }>("/api/v1/inference/posture")
       .then((body) => {
         if (!cancelled && body.personas) {
@@ -554,7 +565,7 @@ export function SanctumPage() {
           {showFloor && rail === "boardroom" ? (
             <aside className="floor-note">
               <h2>Wednesday boardroom</h2>
-              <p>12 Nov 2026, 9:00 AM EST</p>
+              <p>{boardroom}</p>
               <p>
                 Convene a session from Conversations. No calendar event is created. No order is sent.
               </p>
@@ -604,7 +615,7 @@ export function SanctumPage() {
             <div id="sanctum-floor" className="alt-view">
               <h2>Live activity feed</h2>
               <FeedList lines={feedLines} />
-              <h2 className="view-gap">Local audit</h2>
+              <h2 className="view-gap">{OWN_RECORDS} audit</h2>
               {auditLines.length === 0 ? (
                 <p className="sx-note">No audit rows yet. No order is sent.</p>
               ) : (
@@ -622,7 +633,7 @@ export function SanctumPage() {
           {rail === "logs" ? (
             <div id="sanctum-floor" className="alt-view">
               <h2>Audit log</h2>
-              <p className="sx-note">Local size rows only. No payment log is invented. No order is sent.</p>
+              <p className="sx-note">{OWN_RECORDS} size rows only. No payment log is invented. No order is sent.</p>
               {logs.length === 0 ? (
                 <p className="sx-note">No audit rows yet.</p>
               ) : (
@@ -677,7 +688,7 @@ export function SanctumPage() {
           <section className="sx-block" aria-label="Environment">
             <h2>Environment</h2>
             <ul className="sx-zones">
-              <li className="sx-zone">Mode: development</li>
+              <li className="sx-zone">Mode: {mode}</li>
               <li className="sx-zone">Model speech: {speechOrigin}</li>
               <li className="sx-zone">Claude: {claude}</li>
               <li className="sx-zone">Orders: simulated</li>
@@ -696,7 +707,7 @@ export function SanctumPage() {
                   : comms.realtime === "connected"
                     ? "Stored messages only. Realtime doorbell connected."
                     : "Stored messages only. Realtime is not connected; polling."
-                : "Conversation API unavailable. Restart the API from this branch."}
+                : `Conversation API unavailable. ${HOSTED_BUILD ? "No message was invented." : "Restart the API from this branch."}`}
             </p>
           </section>
           <section className="sx-block">
@@ -793,7 +804,7 @@ export function SanctumPage() {
           <div>
             <p className="sx-k">Next Event</p>
             <strong>Wednesday Boardroom</strong>
-            <p className="sx-k">Nov 12, 2026 • 9:00 AM EST</p>
+            <p className="sx-k">{boardroom}</p>
           </div>
         </div>
         <div className="sx-health">

@@ -1105,12 +1105,18 @@
       "DiagnosticsResponse": {
         "properties": {
           "auth": {
-            "const": "not_configured",
+            "enum": [
+              "not_configured",
+              "owner_session"
+            ],
             "title": "Auth",
             "type": "string"
           },
           "csrf": {
-            "const": "not_implemented",
+            "enum": [
+              "not_implemented",
+              "origin_check"
+            ],
             "title": "Csrf",
             "type": "string"
           },
@@ -1120,7 +1126,10 @@
             "type": "boolean"
           },
           "env": {
-            "const": "local",
+            "enum": [
+              "local",
+              "hosted"
+            ],
             "title": "Env",
             "type": "string"
           },
@@ -1696,6 +1705,33 @@
           "speech_origin"
         ],
         "title": "LanguagePosture",
+        "type": "object"
+      },
+      "LoginRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "format": "password",
+            "maxLength": 6,
+            "minLength": 6,
+            "title": "Code",
+            "type": "string",
+            "writeOnly": true
+          },
+          "password": {
+            "format": "password",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "password",
+          "code"
+        ],
+        "title": "LoginRequest",
         "type": "object"
       },
       "Mac01ChartMarker": {
@@ -4905,6 +4941,40 @@
         "title": "SendResult",
         "type": "object"
       },
+      "SessionStatus": {
+        "properties": {
+          "auth": {
+            "enum": [
+              "not_configured",
+              "owner_session"
+            ],
+            "title": "Auth",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "signed_in": {
+            "title": "Signed In",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "auth",
+          "signed_in"
+        ],
+        "title": "SessionStatus",
+        "type": "object"
+      },
       "ShieldPreviewRequest": {
         "additionalProperties": false,
         "description": "A hypothetical buy. This body cannot submit an order.",
@@ -5718,7 +5788,10 @@
             "type": "integer"
           },
           "auth": {
-            "const": "not_configured",
+            "enum": [
+              "not_configured",
+              "owner_session"
+            ],
             "title": "Auth",
             "type": "string"
           },
@@ -5728,7 +5801,10 @@
             "type": "string"
           },
           "env": {
-            "const": "local",
+            "enum": [
+              "local",
+              "hosted"
+            ],
             "title": "Env",
             "type": "string"
           },
@@ -6490,7 +6566,7 @@
     }
   },
   "info": {
-    "description": "Private personal research API. This service does not submit orders and is not investment advice. MAC-01 status is read from a local ledger; only its CLI runner can submit orders of at most $100 to the user's Alpaca Trading API account (paper, or live behind the runner's live gate). Paper swaps are simulated testnet fills priced from read-only market data. Only the paper-swap CLI records one. This API does not sign or broadcast. Authentication is not configured.",
+    "description": "Private personal research API. This service does not submit orders and is not investment advice. MAC-01 status is read from a local ledger; only its CLI runner can submit orders of at most $100 to the user's Alpaca Trading API account (paper, or live behind the runner's live gate). Paper swaps are simulated testnet fills priced from read-only market data. Only the paper-swap CLI records one. This API does not sign or broadcast. Local mode has no login. Hosted mode requires the owner login on every other route.",
     "title": "Veytrix API",
     "version": "0.1.0"
   },
@@ -6599,6 +6675,90 @@
         "summary": "List Size Journal",
         "tags": [
           "audit"
+        ]
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Logout",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/session": {
+      "get": {
+        "description": "In hosted mode the middleware has already refused a signed-out caller.",
+        "operationId": "session_status_api_v1_auth_session_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Session Status",
+        "tags": [
+          "auth"
         ]
       }
     },
@@ -8431,7 +8591,7 @@
     },
     "/api/v1/strategies/mac-01/kill-switch": {
       "post": {
-        "description": "Engage only. Releasing the kill switch needs the CLI on this machine.",
+        "description": "Engage only. Releasing the kill switch needs the MAC-01 CLI.",
         "operationId": "engage_kill_switch_api_v1_strategies_mac_01_kill_switch_post",
         "responses": {
           "200": {
@@ -8665,7 +8825,7 @@
     },
     "/api/v1/system/status": {
       "get": {
-        "description": "Local posture plus a count of registry desks. No broker balance is included.",
+        "description": "Process posture plus a count of registry desks. No broker balance is included.",
         "operationId": "system_status_api_v1_system_status_get",
         "responses": {
           "200": {

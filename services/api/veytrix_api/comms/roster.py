@@ -77,7 +77,7 @@ DESKS: tuple[Desk, ...] = (
         "ETF desk",
         "etf",
         "a1000006-0000-4000-8000-000000000006",
-        "ETF view. Reads stored instruments. No ETF data source is connected.",
+        "ETF view. Reads stored instruments and the desk's last SPY bar, if one was read.",
         ("etf", "index", "fund", "expense ratio", "spy", "qqq"),
     ),
     Desk(

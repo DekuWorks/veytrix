@@ -130,3 +130,50 @@ def test_acknowledging_an_alert_leaves_the_task_blocked(db: Session, client: Tes
     assert body["order_submitted"] is False
     db.refresh(task)
     assert task.status == "blocked"
+
+
+def test_stock_and_etf_desks_report_fresh_stale_and_failed_bars(db: Session) -> None:
+    from veytrix_api.models import DeskRunRow
+
+    now = datetime(2026, 12, 23, 15, tzinfo=UTC)
+    before = db.scalar(select(func.count()).select_from(PaperFillRow))
+
+    def run(fetch) -> dict[str, DeskRunRow]:
+        cycle_desks(db, fetch=lambda: [], worker_id="test", now=now, equities=fetch)
+        db.commit()
+        return {code: db.get(DeskRunRow, code) for code in ("STOCK-01", "ETF-01")}
+
+    asked: list[str] = []
+
+    def fresh(symbol: str) -> list[tuple[datetime, Decimal]]:
+        asked.append(symbol)
+        return [(now - timedelta(days=2), Decimal("9")), (now - timedelta(days=1), Decimal("10"))]
+
+    for row in run(fresh).values():
+        assert (row.state, row.source_id, row.block_reason) == ("active", "alpaca-iex-daily", None)
+        assert row.data_at == now - timedelta(days=1)
+    assert asked == ["AAPL", "SPY"]
+
+    for row in run(lambda _symbol: [(now - timedelta(days=6), Decimal("10"))]).values():
+        assert (row.state, row.block_reason) == ("blocked", "stale_bar")
+
+    def boom(_symbol: str) -> list[tuple[datetime, Decimal]]:
+        raise RuntimeError("down")
+
+    for fetch in (boom, lambda _symbol: []):
+        for row in run(fetch).values():
+            assert (row.state, row.block_reason) == ("failed", "alpaca_market_data_unavailable")
+            assert row.data_at is None
+
+    for row in run(None).values():
+        assert (row.state, row.source_id) == ("idle", "synthetic-sample")
+        assert row.block_reason == "alpaca_market_data_absent"
+    assert db.scalar(select(func.count()).select_from(PaperFillRow)) == before
+    assert db.scalar(select(func.count()).select_from(Mac01OrderRow)) == 0
+
+
+def test_ai_limits_are_unchanged() -> None:
+    from veytrix_api import worker
+
+    assert worker.DAILY_CALLS == 12
+    assert worker.DAILY_USD == Decimal("0.12")

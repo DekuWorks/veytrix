@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted 8 November 2026. Overrides parts of ADR 0001 and of master plan version 4.1.
+Accepted 8 November 2026. The local-only hosting decision is superseded by ADR 0003. Overrides parts of ADR 0001 and of master plan version 4.1.
 
 ## Context
 

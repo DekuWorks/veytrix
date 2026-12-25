@@ -114,7 +114,7 @@ def upgrade() -> None:
             sa.text(
                 f"""
                 CREATE POLICY {table}_local_role ON private.{table}
-                FOR ALL TO veytrix USING (true) WITH CHECK (true)
+                FOR ALL TO CURRENT_USER USING (true) WITH CHECK (true)
                 """
             )
         )

@@ -1,12 +1,23 @@
 # Security
 
-This sprint is a local research process, not a hardened service. The notes below say what is actually in place.
+This is a local research process with a private hosted mode, not a hardened service. The notes below say what is actually in place. Everything outside the next section describes local mode.
+
+## Hosted mode
+
+- One owner. scrypt password hash plus an authenticator code that works once.
+- Sessions are rows. Only a SHA-256 of the token is stored. They end after 7 days, after 24 idle hours, on sign-out, or when either login value changes.
+- The cookie is `__Host-` prefixed, `Secure`, `HttpOnly`, and `SameSite=Strict`.
+- Every path is private except `GET /api/v1/health` and `POST /api/v1/auth/login`. A test walks every route.
+- Writes need the exact site origin. That is the CSRF control.
+- Five failures in 15 minutes block an address. Thirty block everyone, so a stranger can lock you out of signing in for a while. Existing sessions keep working, and `python -m veytrix_api.unlock_login` clears the failures from inside the API container. No route can run it.
+- On the public web path, nginx forwards `X-Real-IP` to the API. Railway's socket peer is the edge proxy, not the visitor. The API trusts that header only when the TCP peer is `VEYTRIX_TRUSTED_PROXY`. A header on a direct API connection is ignored. Giving the API a public URL would break that. The live Railway overwrite has not been checked. PENDING.md item 32 stays open until that check runs.
+- Limits: the request rate limit is per process, there is no recovery code, and no outside review has been done. To recover a lost phone, make new login values.
 
 ## What protects the machine
 
 Compose publishes `5432`, `8000`, and `5173` on `127.0.0.1` only. Anyone who can already run code as the local user can call the API. That is not authentication. Diagnostics reports `auth: not_configured`, and the UI says the same thing.
 
-The API refuses to boot outside that local posture, including when live broker mode is requested. Alembic refuses the same way. The database host must be loopback or the Compose name `postgres`.
+In local mode the database host must be loopback or the Compose name `postgres`. In hosted mode it must be on Railway's private network. The API refuses to boot otherwise, and in either mode when live broker mode is requested. Alembic uses the same check.
 
 CORS allows `http://127.0.0.1:5173` and `http://localhost:5173`, with credentials disabled. There are no cookies. A CSRF token is not implemented. When a session cookie is added later, the likely control is a same-site cookie plus a synchroniser token. That control does not exist yet.
 

@@ -7,6 +7,7 @@ import type {
   Mac01SignalListResponse,
   Mac01StatusResponse,
 } from "../api/types";
+import { RUNNER_NOTICE, WHERE } from "../content";
 import { KpiCard } from "../components/KpiCard";
 import { StrategyChart } from "../components/StrategyChart";
 
@@ -160,8 +161,7 @@ function StrategyBody({
         role="status"
         className="vx-card text-sm text-muted"
       >
-        Mode: {modeLabel(status.config_mode)}. Orders are placed only by the scheduled runner on this
-        machine. There is no buy or sell button.
+        Mode: {modeLabel(status.config_mode)}. {RUNNER_NOTICE} There is no buy or sell button.
       </p>
 
       <section aria-labelledby="health" className="space-y-3">
@@ -251,7 +251,7 @@ function StrategyBody({
           )}
         </div>
         <p className="text-sm text-muted">
-          Releasing the kill switch needs the command line on this machine. These controls do not cancel an
+          Releasing the kill switch needs the command line {WHERE}. These controls do not cancel an
           order that is already at Alpaca.
         </p>
         {actionError !== null ? (

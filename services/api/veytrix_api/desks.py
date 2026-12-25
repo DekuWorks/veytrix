@@ -1,4 +1,4 @@
-"""Paper desk cycles. One Coinbase product can be active. The rest stay honest.
+"""Paper desk cycles. Crypto, stock and ETF desks read a price. The rest stay honest.
 
 A fill is written to the local ledger only. Broker execution stays false.
 Unsupported asset classes are rows with no_provider. They are not registry desks.
@@ -19,16 +19,20 @@ from veytrix_api.models import DeskRunRow, PaperFillRow
 
 Candle = tuple[datetime, Decimal]
 Fetch = Callable[[], Sequence[Candle]]
+EquityFetch = Callable[[str], Sequence[Candle]]
 
 FRESH = timedelta(days=2)
+# A daily equity bar stays current over a long weekend, such as Thursday to Tuesday at Easter.
+FRESH_EQUITY = timedelta(days=5)
 QUANTITY = Decimal("1")
 SOURCE_COINBASE = "coinbase-exchange"
 SOURCE_SAMPLE = "synthetic-sample"
+SOURCE_EQUITY = "alpaca-iex-daily"
 SOURCE_NONE = "none"
 
+EQUITY_DESKS = (("STOCK-01", "AAPL"), ("ETF-01", "SPY"))
+
 BLOCKED = (
-    ("STOCK-01", "idle", SOURCE_SAMPLE, "alpaca_market_data_absent"),
-    ("ETF-01", "idle", SOURCE_SAMPLE, "alpaca_market_data_absent"),
     ("FUTURES-01", "blocked", SOURCE_NONE, "market_data_not_read"),
     ("DEFI-01", "blocked", SOURCE_NONE, "no_fresh_quote"),
     ("DAY-01", "idle", SOURCE_NONE, "not_a_market_feed"),
@@ -172,17 +176,55 @@ def _crypto(db: Session, fetch: Fetch, moment: datetime, worker_id: str) -> None
     )
 
 
+def _equity(
+    db: Session,
+    code: str,
+    symbol: str,
+    fetch: EquityFetch | None,
+    moment: datetime,
+    worker_id: str,
+) -> None:
+    """Report whether a fresh daily bar was read. These desks never write a fill."""
+
+    if fetch is None:
+        _upsert(db, code, "idle", moment, SOURCE_SAMPLE, "alpaca_market_data_absent", worker_id)
+        return
+    try:
+        bar_start, close = list(fetch(symbol))[-1]
+    except Exception:
+        bar_start, close = None, Decimal(0)
+    if bar_start is None or close <= 0:
+        _upsert(
+            db, code, "failed", moment, SOURCE_EQUITY, "alpaca_market_data_unavailable", worker_id
+        )
+        return
+    fresh = timedelta(0) <= moment - bar_start <= FRESH_EQUITY
+    _upsert(
+        db,
+        code,
+        "active" if fresh else "blocked",
+        moment,
+        SOURCE_EQUITY,
+        None if fresh else "stale_bar",
+        worker_id,
+        data_at=bar_start,
+    )
+
+
 def cycle_desks(
     db: Session,
     *,
     fetch: Fetch,
     worker_id: str,
     now: datetime | None = None,
+    equities: EquityFetch | None = None,
 ) -> None:
     """Write one heartbeat per desk. Only a fresh Coinbase rise can create a fill."""
 
     moment = now or _now()
     _crypto(db, fetch, moment, worker_id)
+    for code, symbol in EQUITY_DESKS:
+        _equity(db, code, symbol, equities, moment, worker_id)
     for code, state, source_id, reason in BLOCKED:
         _upsert(db, code, state, moment, source_id, reason, worker_id)
     db.flush()

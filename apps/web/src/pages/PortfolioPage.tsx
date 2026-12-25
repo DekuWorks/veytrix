@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HOSTED_BUILD } from "../api/base";
 import { apiDelete, apiGet } from "../api/client";
 import {
   COINBASE_PRODUCTS,
@@ -7,14 +8,9 @@ import {
   type PaperPositionResponse,
   type TickerResponse,
 } from "../api/types";
+import { DATABASE, PROFIT_HIDDEN, WHERE } from "../content";
 import { printStatus } from "../market/freshness";
-import {
-  distanceToStop,
-  formatDifferenceUsd,
-  formatUsd,
-  unrealisedDifference,
-  unrealisedPercentLine,
-} from "../paper/positions";
+import { distanceToStop, formatUsd } from "../paper/positions";
 
 const TICKER_MS = 2_000;
 
@@ -57,24 +53,21 @@ function productsIn(positions: readonly PaperPositionResponse[]): CoinbaseProduc
   return [...seen];
 }
 
-function rowMark(position: PaperPositionResponse, mark: MarkState | undefined) {
+function rowMark(mark: MarkState | undefined) {
   if (mark === undefined || mark.status === "loading") {
     return { kind: "loading" as const };
   }
   if (mark.status !== "ready") {
     return { kind: "unavailable" as const };
   }
-  const difference = unrealisedDifference(mark.price, position.entry, position.shares);
   const last = formatUsd(mark.price);
-  const differenceText = difference === null ? null : formatDifferenceUsd(difference);
-  if (last === null || differenceText === null) {
+  if (last === null) {
     return { kind: "unavailable" as const };
   }
   return {
     kind: "ready" as const,
     last,
     price: mark.price,
-    differenceText,
     tradeTime: mark.tradeTime,
   };
 }
@@ -174,7 +167,7 @@ export function PortfolioPage() {
       <div>
         <h1 className="vx-title">Portfolio</h1>
         <p className="vx-lede">
-          Paper records stored in the local database on this machine. Each row is a saved size, not a
+          Paper records stored in {HOSTED_BUILD ? DATABASE : `${DATABASE} ${WHERE}`}. Each row is a saved size, not a
           fill and not a brokerage position. No order is sent.
         </p>
       </div>
@@ -189,9 +182,12 @@ export function PortfolioPage() {
         <p className="text-sm text-muted">No paper positions recorded yet.</p>
       ) : null}
       {list.status === "ready" && positions.length > 0 ? (
+        <p className="text-sm text-muted">{PROFIT_HIDDEN}</p>
+      ) : null}
+      {list.status === "ready" && positions.length > 0 ? (
         <ul className="grid max-w-3xl gap-3">
           {positions.map((position) => {
-            const mark = rowMark(position, marks[position.symbol]);
+            const mark = rowMark(marks[position.symbol]);
             const distance = mark.kind === "ready" ? distanceToStop(mark.price, position.stop) : null;
             const freshness = mark.kind === "ready" ? printStatus(mark.tradeTime, Date.now()) : null;
             return (
@@ -246,8 +242,7 @@ export function PortfolioPage() {
                   {mark.kind === "unavailable" ? <p>Mark unavailable</p> : null}
                   {mark.kind === "ready" ? (
                     <p>
-                      Last trade {mark.last}. Unrealised {mark.differenceText} USD. Mark time{" "}
-                      {mark.tradeTime}.
+                      Last trade {mark.last}. Mark time {mark.tradeTime}.
                     </p>
                   ) : null}
                   {freshness !== null && freshness.state !== "current" ? <p>{freshness.line}</p> : null}
@@ -262,9 +257,6 @@ export function PortfolioPage() {
                       Distance to stop {distance.usd} ({distance.percent}).
                     </p>
                   ) : null}
-                  {mark.kind === "loading" ? <p className="text-muted">Unrealised percent is loading.</p> : null}
-                  {mark.kind === "unavailable" ? <p>Unrealised percent is unavailable.</p> : null}
-                  {mark.kind === "ready" ? <p>{unrealisedPercentLine(mark.price, position.entry)}</p> : null}
                 </div>
               </li>
             );

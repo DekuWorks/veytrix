@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { apiGet } from "../api/client";
-import type { MarketHealthResponse, SystemStatusResponse } from "../api/types";
+import {
+  isKnownAccess,
+  type MarketHealthResponse,
+  type SystemStatusResponse,
+} from "../api/types";
 
 const SYSTEM_UNAVAILABLE = "System status is unavailable. No broker balance was invented.";
 const MARKET_UNAVAILABLE = "Market health is unavailable. No substitute price was generated.";
@@ -21,10 +25,9 @@ type MarketState =
 function isSystem(value: SystemStatusResponse): boolean {
   return (
     value.status === "ok" &&
-    value.env === "local" &&
+    isKnownAccess(value) &&
     value.trading_mode === "paper" &&
     value.live_broker === "disabled" &&
-    value.auth === "not_configured" &&
     value.database === "up" &&
     value.execution_permitted === false &&
     value.order_submitted === false &&
@@ -131,13 +134,13 @@ export function SystemPage() {
       <div>
         <h1 className="vx-title">System health</h1>
         <p className="vx-lede">
-          This page reads the local process and the public Coinbase tickers. It cannot enable a
+          This page reads the API process and the public Coinbase tickers. It cannot enable a
           desk, change a setting, or send an order.
         </p>
       </div>
-      <section aria-labelledby="local-posture" className="space-y-4">
-        <h2 id="local-posture" className="vx-section-title">
-          Local posture
+      <section aria-labelledby="process-posture" className="space-y-4">
+        <h2 id="process-posture" className="vx-section-title">
+          {posture ? (posture.env === "hosted" ? "Hosted posture" : "Local posture") : "Posture"}
         </h2>
         {system.status === "loading" ? <p className="text-sm text-muted">Loading system status.</p> : null}
         {system.status === "unavailable" ? (

@@ -787,11 +787,10 @@ describe("overview paper book", () => {
 
     expect(await screen.findByText("No paper positions recorded yet.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Paper book" })).toBeInTheDocument();
-    expect(screen.queryByText(/Unrealised total/)).not.toBeInTheDocument();
     expect(vi.mocked(apiGet)).not.toHaveBeenCalledWith("/api/v1/risk/size");
   });
 
-  it("shows each unrealised figure and the total from the live prints", async () => {
+  it("shows each distance to stop and hides profit and loss", async () => {
     const rows = [
       position("BTC-USD", "75800", "75000", 1),
       position("ETH-USD", "2230", "2200", 2),
@@ -806,17 +805,14 @@ describe("overview paper book", () => {
     const ethRow = screen.getByRole("heading", { name: "ETH-USD" });
     expect(btcRow.closest("li")).toHaveTextContent("Shares 1");
     expect(btcRow.closest("li")).toHaveTextContent("Entry 75800");
-    expect(btcRow.closest("li")).toHaveTextContent("Unrealised +$18.84.");
     expect(btcRow.closest("li")).toHaveTextContent("Distance to stop +$818.84 (+1.09%).");
     expect(ethRow.closest("li")).toHaveTextContent("Shares 2");
     expect(ethRow.closest("li")).toHaveTextContent("Entry 2230");
-    expect(ethRow.closest("li")).toHaveTextContent("Unrealised +$9.12.");
     expect(ethRow.closest("li")).toHaveTextContent("Distance to stop +$34.56 (+1.57%).");
-    expect(screen.getByText("Unrealised total +$27.96.")).toBeInTheDocument();
     expect(vi.mocked(apiGet)).not.toHaveBeenCalledWith("/api/v1/risk/size");
   });
 
-  it("keeps a row when its ticker is missing and marks the total incomplete", async () => {
+  it("keeps a row when its ticker is missing", async () => {
     const rows = [
       position("BTC-USD", "75800", "75000", 1),
       position("ETH-USD", "2230", "2200", 2),
@@ -836,14 +832,9 @@ describe("overview paper book", () => {
     const ethRow = await screen.findByRole("heading", { name: "ETH-USD" });
     expect(ethRow.closest("li")).toHaveTextContent("Shares 2");
     expect(ethRow.closest("li")).toHaveTextContent("Entry 2230");
-    expect(ethRow.closest("li")).toHaveTextContent("Unrealised is unavailable.");
     expect(ethRow.closest("li")).toHaveTextContent("Distance to stop is unavailable.");
     expect(ethRow.closest("li")).not.toHaveTextContent("Print is stale");
     expect(ethRow.closest("li")).not.toHaveTextContent("Exchange time is unreadable.");
-    expect(screen.getByText("Unrealised +$18.84.")).toBeInTheDocument();
-    expect(screen.getByText("Unrealised total is incomplete.")).toBeInTheDocument();
-    expect(screen.queryByText("Unrealised total +$18.84.")).not.toBeInTheDocument();
-    expect(screen.queryByText("Unrealised total +$27.96.")).not.toBeInTheDocument();
   });
 
   it("shows the book unavailable when the positions request is rejected", async () => {
@@ -889,21 +880,17 @@ describe("overview paper book", () => {
     const btcRow = (await screen.findByRole("heading", { name: "BTC-USD" })).closest("li");
     const ethRow = screen.getByRole("heading", { name: "ETH-USD" }).closest("li");
     const solRow = screen.getByRole("heading", { name: "SOL-USD" }).closest("li");
-    expect(btcRow).toHaveTextContent("Unrealised +$18.84.");
     expect(btcRow).toHaveTextContent("Distance to stop +$818.84 (+1.09%).");
     expect(btcRow).toHaveTextContent("Print is stale. Age 21 seconds.");
-    expect(ethRow).toHaveTextContent("Unrealised +$9.12.");
     expect(ethRow).toHaveTextContent("Distance to stop +$34.56 (+1.57%).");
     expect(ethRow).not.toHaveTextContent("Print is stale");
-    expect(solRow).toHaveTextContent("Unrealised +$6.42.");
     expect(solRow).toHaveTextContent("Distance to stop +$16.42 (+9.66%).");
     expect(solRow).toHaveTextContent("Exchange time is unreadable.");
     expect(solRow).not.toHaveTextContent("Print is stale");
-    expect(screen.getByText("Unrealised total +$34.38.")).toBeInTheDocument();
     vi.mocked(Date.now).mockRestore();
   });
 
-  it("shows a gain, a loss, and a flat print as a percent of entry", async () => {
+  it("hides profit and loss for a gain, a loss, and a flat print", async () => {
     const rows = [
       position("BTC-USD", "100.00", "90.00", 3),
       position("ETH-USD", "100.00", "90.00", 2),
@@ -928,17 +915,12 @@ describe("overview paper book", () => {
     renderOverview();
 
     const btcRow = (await screen.findByRole("heading", { name: "BTC-USD" })).closest("li");
-    const ethRow = screen.getByRole("heading", { name: "ETH-USD" }).closest("li");
-    const solRow = screen.getByRole("heading", { name: "SOL-USD" }).closest("li");
-    expect(btcRow).toHaveTextContent("Unrealised +$30.");
-    expect(btcRow).toHaveTextContent("Unrealised percent +10.00%.");
     expect(btcRow).toHaveTextContent("Distance to stop +$20 (+22.22%).");
-    expect(ethRow).toHaveTextContent("Unrealised -$20.");
-    expect(ethRow).toHaveTextContent("Unrealised percent -10.00%.");
-    expect(solRow).toHaveTextContent("Unrealised $0.");
-    expect(solRow).toHaveTextContent("Unrealised percent 0.00%.");
-    expect(screen.getByText("Unrealised total +$10.")).toBeInTheDocument();
-    expect(screen.queryByText(/Unrealised total .*0\.00%/)).not.toBeInTheDocument();
+    const book = btcRow?.closest("section");
+    expect(book).toHaveTextContent(
+      "Profit and loss is hidden until Coinbase gives written permission.",
+    );
+    expect(book?.textContent).not.toMatch(/unrealised|total|\+\$30|-\$20|[+-]10\.00%/i);
   });
 
   it("keeps the row when the last trade is missing", async () => {
@@ -956,12 +938,7 @@ describe("overview paper book", () => {
 
     const row = (await screen.findByRole("heading", { name: "BTC-USD" })).closest("li");
     expect(row).toHaveTextContent("Entry 100.00");
-    expect(row).toHaveTextContent("Unrealised is unavailable.");
     expect(row).toHaveTextContent("Distance to stop is unavailable.");
-    expect(row).toHaveTextContent("Unrealised percent is unavailable.");
-    expect(row).not.toHaveTextContent("Unrealised percent +");
-    expect(row).not.toHaveTextContent("Unrealised percent 0.00%.");
-    expect(screen.getByText("Unrealised total is incomplete.")).toBeInTheDocument();
   });
 });
 

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from veytrix_api.schemas import (
     BarResponse,
@@ -19,6 +19,8 @@ from veytrix_api.schemas import (
 )
 from veytrix_market.coinbase import (
     CALENDAR_NOTE,
+    HOSTED_AUDIENCE,
+    LOCAL_AUDIENCE,
     MINUTE_CALENDAR_NOTE,
     PRODUCTS,
     SOURCE_ID,
@@ -47,9 +49,17 @@ from veytrix_market.sample import SAMPLE_DISCLAIMER, SEED, generate_sample_bars,
 
 router = APIRouter(prefix="/market", tags=["market"])
 SAMPLE_CALENDAR_NOTE = "Weekend sessions are omitted. Exchange holidays are not modelled."
+
+
+def _audience(request: Request) -> str:
+    """Say who may see a price in the mode that is running."""
+
+    return HOSTED_AUDIENCE if request.app.state.settings.hosted else LOCAL_AUDIENCE
+
+
 LIST_DISCLAIMER = (
     "SAMPLE is synthetic. BTC-USD, ETH-USD, and SOL-USD are live Coinbase Exchange tickers, "
-    "1-minute candles, and daily candles for personal research on this machine. "
+    "1-minute candles, and daily candles for personal research {audience}. "
     "None of these figures is a consolidated quote or investment advice. No order is sent."
 )
 
@@ -175,7 +185,9 @@ def _series_bars(
     )
 
 
-def _coinbase_bars(product_id: str, limit: int, interval: Literal["1d", "1m"]) -> BarsResponse:
+def _coinbase_bars(
+    product_id: str, limit: int, interval: Literal["1d", "1m"], audience: str
+) -> BarsResponse:
     if interval == "1m":
         try:
             series = get_minute(product_id, limit)
@@ -192,7 +204,7 @@ def _coinbase_bars(product_id: str, limit: int, interval: Literal["1d", "1m"]) -
             product_id=product_id,
             interval="1m",
             calendar_note=MINUTE_CALENDAR_NOTE,
-            disclaimer=minute_disclaimer(product_id),
+            disclaimer=minute_disclaimer(product_id, audience),
         )
     try:
         series = get_daily(product_id, limit)
@@ -209,23 +221,23 @@ def _coinbase_bars(product_id: str, limit: int, interval: Literal["1d", "1m"]) -
         product_id=product_id,
         interval="1d",
         calendar_note=CALENDAR_NOTE,
-        disclaimer=daily_disclaimer(product_id),
+        disclaimer=daily_disclaimer(product_id, audience),
     )
 
 
 @router.get("/instruments", response_model=InstrumentListResponse)
-def list_instruments() -> InstrumentListResponse:
+def list_instruments(request: Request) -> InstrumentListResponse:
     return InstrumentListResponse(
         instruments=[
             *(_coinbase_instrument(product_id) for product_id in PRODUCTS),
             _sample_instrument(),
         ],
-        disclaimer=LIST_DISCLAIMER,
+        disclaimer=LIST_DISCLAIMER.format(audience=_audience(request)),
     )
 
 
 @router.get("/instruments/{symbol}/ticker", response_model=TickerResponse)
-def instrument_ticker(symbol: str) -> TickerResponse:
+def instrument_ticker(symbol: str, request: Request) -> TickerResponse:
     if symbol not in PRODUCTS:
         raise HTTPException(
             status_code=404,
@@ -253,13 +265,14 @@ def instrument_ticker(symbol: str) -> TickerResponse:
         trade_time=ticker.trade_time,
         trade_id=ticker.trade_id,
         retrieved_at=_stamp(ticker.retrieved_at),
-        disclaimer=ticker_disclaimer(symbol),
+        disclaimer=ticker_disclaimer(symbol, _audience(request)),
     )
 
 
 @router.get("/instruments/{symbol}/bars", response_model=BarsResponse)
 def instrument_bars(
     symbol: str,
+    request: Request,
     limit: int = Query(default=120, ge=1, le=300),
     interval: Literal["1d", "1m"] = Query(default="1d"),
 ) -> BarsResponse:
@@ -270,7 +283,7 @@ def instrument_bars(
             raise HTTPException(status_code=422, detail="SAMPLE supports at most 252 bars.")
         return _sample_bars(limit)
     if symbol in PRODUCTS:
-        return _coinbase_bars(symbol, limit, interval)
+        return _coinbase_bars(symbol, limit, interval, _audience(request))
     raise HTTPException(
         status_code=404,
         detail="Unknown instrument. Available symbols are BTC-USD, ETH-USD, SOL-USD, and SAMPLE.",
@@ -278,7 +291,7 @@ def instrument_bars(
 
 
 HEALTH_NOTE = (
-    "Public Coinbase tickers for display on this machine. "
+    "Public Coinbase tickers for display {audience}. "
     "A down feed has no substitute price. SAMPLE is not included. No order is sent."
 )
 _DOWN_NOTE = "Coinbase ticker is unavailable. No substitute price was generated."
@@ -316,7 +329,7 @@ def _feed(symbol: ProductId, now: datetime) -> MarketFeedHealth:
 
 
 @router.get("/health", response_model=MarketHealthResponse)
-def market_health() -> MarketHealthResponse:
+def market_health(request: Request) -> MarketHealthResponse:
     """Report the three public tickers. A failed product does not invent a price."""
 
     now = utc_now()
@@ -331,5 +344,5 @@ def market_health() -> MarketHealthResponse:
         execution_permitted=False,
         order_submitted=False,
         order_route="absent",
-        note=HEALTH_NOTE,
+        note=HEALTH_NOTE.format(audience=_audience(request)),
     )

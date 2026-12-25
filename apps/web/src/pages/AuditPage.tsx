@@ -2,17 +2,19 @@ import { useEffect, useState } from "react";
 import { apiGet } from "../api/client";
 import {
   COINBASE_PRODUCTS,
+  isKnownAccess,
   type AuditLogEntry,
   type AuditLogListResponse,
   type DiagnosticsResponse,
   type PaperSizeJournalEntry,
   type PaperSizeJournalListResponse,
 } from "../api/types";
+import { OWN_RECORDS, WHERE } from "../content";
 
-const JOURNAL_HEADER = "Paper size journal on this machine. No order is sent.";
+const JOURNAL_HEADER = `Paper size journal ${WHERE}. No order is sent.`;
 const JOURNAL_EMPTY = "No paper sizes recorded yet.";
 const JOURNAL_UNAVAILABLE = "Paper size journal is unavailable. No size was invented.";
-const LOG_HEADER = "Local audit log. No order is sent.";
+const LOG_HEADER = `${OWN_RECORDS} audit log. No order is sent.`;
 const LOG_EMPTY = "No audit events recorded yet.";
 const LOG_UNAVAILABLE = "Audit log is unavailable. No event was invented.";
 const BINDING = ["risk", "allocation", "both", "none"] as const;
@@ -29,10 +31,9 @@ function isDiagnostics(value: unknown): value is DiagnosticsResponse {
   }
   const record = value as Record<string, unknown>;
   return (
-    record.env === "local" &&
+    isKnownAccess({ env: record.env, auth: record.auth }) &&
     record.trading_mode === "paper" &&
     record.live_broker === "disabled" &&
-    record.auth === "not_configured" &&
     record.execution_permitted === false &&
     record.daily_weekly_stops_enforced === false &&
     typeof record.sample_data === "boolean"
@@ -175,7 +176,7 @@ export function AuditPage() {
       <div>
         <h1 className="vx-title">Audit</h1>
         <p className="vx-lede">
-          This page reads the local diagnostics probe. It does not size a position. No order is
+          This page reads the API diagnostics probe. It does not size a position. No order is
           sent.
         </p>
       </div>

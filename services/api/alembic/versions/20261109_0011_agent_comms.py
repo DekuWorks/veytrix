@@ -246,7 +246,7 @@ def upgrade() -> None:
                 f"""
                 CREATE POLICY {table}_local_role ON private.{table}
                 FOR ALL
-                TO veytrix
+                TO CURRENT_USER
                 USING (true)
                 WITH CHECK (true)
                 """

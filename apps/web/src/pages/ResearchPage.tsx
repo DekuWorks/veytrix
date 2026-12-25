@@ -6,6 +6,7 @@ import type {
   SourceEventListResponse,
   SourceEventResponse,
 } from "../api/types";
+import { WHERE } from "../content";
 import { moveAgeMinutes } from "../market/moveAge";
 import { noteAgeLine } from "../market/noteAge";
 import { publicLagLine } from "../market/publicLag";
@@ -14,7 +15,7 @@ const NOTE_AGE_TICK_MS = 15_000;
 
 const STORE_DOWN = "The research note store is unavailable. This note was not saved.";
 const REMOVE_DOWN = "The research note store is unavailable. This note was not removed.";
-const EVENT_HEADER = "Source events stored on this machine. No order is sent.";
+const EVENT_HEADER = `Source events stored ${WHERE}. No order is sent.`;
 const EVENT_EMPTY = "No source events recorded yet.";
 const EVENT_STORE_DOWN = "The source event store is unavailable. This event was not saved.";
 const EVENT_REMOVE_DOWN = "The source event store is unavailable. This event was not removed.";
@@ -227,7 +228,7 @@ export function ResearchPage() {
       <div>
         <h1 className="vx-title">Research</h1>
         <p className="vx-lede">
-          Research notes stored on this machine. No order is sent.
+          Research notes stored {WHERE}. No order is sent.
         </p>
       </div>
       <form aria-label="Research notes" className="grid max-w-xl gap-4" onSubmit={onSubmit}>

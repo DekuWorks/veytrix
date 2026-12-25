@@ -28,6 +28,8 @@ dev = [
   "httpx>=0.27",
   "pip-audit>=2.8",
   "pytest>=8.3",
+  # QR code for scripts/create_owner_login.py. Pure Python, no dependencies on a Mac.
+  "qrcode>=8.3,<9",
   "ruff>=0.8",
 ]
 

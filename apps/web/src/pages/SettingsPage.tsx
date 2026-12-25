@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiGet } from "../api/client";
-import type { DiagnosticsResponse } from "../api/types";
+import { isKnownAccess, type DiagnosticsResponse } from "../api/types";
 
 const UNAVAILABLE = "Settings are unavailable. No live switch was invented.";
 
@@ -12,15 +12,14 @@ type LoadState =
 function isDiagnostics(value: DiagnosticsResponse): boolean {
   return (
     value.service === "veytrix-api" &&
-    value.env === "local" &&
+    isKnownAccess(value) &&
     value.trading_mode === "paper" &&
     value.live_broker === "disabled" &&
-    value.auth === "not_configured" &&
     value.sample_data === true &&
     value.execution_permitted === false &&
     value.daily_weekly_stops_enforced === false &&
     value.rate_limit === "process_local" &&
-    value.csrf === "not_implemented" &&
+    value.csrf === (value.env === "hosted" ? "origin_check" : "not_implemented") &&
     value.versions.api === "0.1.0" &&
     value.versions.python.length > 0
   );
@@ -59,7 +58,7 @@ export function SettingsPage() {
       <div>
         <h1 className="vx-title">Settings</h1>
         <p className="vx-lede">
-          This page reads the local diagnostics. There is no field to edit, no key to paste, and
+          This page reads the API diagnostics. There is no field to edit, no key to paste, and
           no switch that turns on live trading.
         </p>
       </div>
@@ -72,7 +71,7 @@ export function SettingsPage() {
       {ready ? (
         <section aria-labelledby="local-settings" className="space-y-4">
           <h2 id="local-settings" className="vx-section-title">
-            Fixed local posture. Nothing on this page can be saved.
+            Fixed {ready.env} posture. Nothing on this page can be saved.
           </h2>
           <dl className="grid max-w-xl gap-3 vx-card text-sm">
             <div className="flex justify-between gap-4">

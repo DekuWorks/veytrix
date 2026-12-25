@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError, apiGet } from "../api/client";
 import {
   COINBASE_PRODUCTS,
+  isKnownAccess,
   type BarsResponse,
   type CoinbaseProduct,
   type DiagnosticsResponse,
@@ -17,13 +18,34 @@ import { dayRangeLine, inProgressDayRange } from "../market/dayRange";
 import { currentDayBounds, dayPosition, dayPositionLine } from "../market/dayPosition";
 import { printStatus } from "../market/freshness";
 import { spreadLine } from "../market/spread";
-import {
-  distanceToStop,
-  formatDifferenceUsd,
-  sumSignedDecimals,
-  unrealisedDifference,
-  unrealisedPercentLine,
-} from "../paper/positions";
+import { PROFIT_HIDDEN } from "../content";
+import { distanceToStop } from "../paper/positions";
+
+type BuildPosture = { lede: string; auth: string; authDetail: string };
+
+/** Describe the mode the API reports. Without an answer, claim neither. */
+function buildPosture(probe: Probe): BuildPosture {
+  if (probe.status === "ready" && isKnownAccess(probe.diagnostics)) {
+    return probe.diagnostics.env === "hosted"
+      ? {
+          lede: "Hosted paper build.",
+          auth: "Login on",
+          authDetail: "The owner login is on. It needs a password and an authenticator code.",
+        }
+      : {
+          lede: "Local posture for this build.",
+          auth: "Not configured",
+          authDetail: "Loopback binding is not a login.",
+        };
+  }
+  return probe.status === "loading"
+    ? { lede: "Checking which build this is.", auth: "Checking", authDetail: "Waiting for the API." }
+    : {
+        lede: "The state of this build is unknown.",
+        auth: "Unknown",
+        authDetail: "The API did not report it. No status was invented.",
+      };
+}
 
 type Probe =
   | { status: "loading" }
@@ -179,7 +201,7 @@ function isStoredRow(value: PaperPositionResponse): boolean {
 type RowFigures =
   | { kind: "loading" }
   | { kind: "unavailable" }
-  | { kind: "ready"; unrealised: string; unrealisedText: string; distanceUsd: string; distancePercent: string };
+  | { kind: "ready"; distanceUsd: string; distancePercent: string };
 
 function rowFigures(position: PaperPositionResponse, quote: QuoteState): RowFigures {
   if (quote.status === "loading") {
@@ -188,35 +210,15 @@ function rowFigures(position: PaperPositionResponse, quote: QuoteState): RowFigu
   if (quote.status !== "ready") {
     return { kind: "unavailable" };
   }
-  const unrealised = unrealisedDifference(quote.payload.price, position.entry, position.shares);
-  const unrealisedText = unrealised === null ? null : formatDifferenceUsd(unrealised);
   const distance = distanceToStop(quote.payload.price, position.stop);
-  if (unrealised === null || unrealisedText === null || distance === null) {
+  if (distance === null) {
     return { kind: "unavailable" };
   }
   return {
     kind: "ready",
-    unrealised,
-    unrealisedText,
     distanceUsd: distance.usd,
     distancePercent: distance.percent,
   };
-}
-
-function bookTotal(figures: readonly RowFigures[]): string {
-  if (figures.some((figure) => figure.kind === "unavailable")) {
-    return "Unrealised total is incomplete.";
-  }
-  if (figures.some((figure) => figure.kind === "loading")) {
-    return "Unrealised total is loading.";
-  }
-  const values = figures.flatMap((figure) => (figure.kind === "ready" ? [figure.unrealised] : []));
-  const sum = sumSignedDecimals(values);
-  const text = sum === null ? null : formatDifferenceUsd(sum);
-  if (text === null) {
-    return "Unrealised total is incomplete.";
-  }
-  return `Unrealised total ${text}.`;
 }
 
 function isReadyBody(body: unknown): body is ReadyResponse {
@@ -373,13 +375,14 @@ export function OverviewPage() {
   const positions = book.status === "ready" ? book.positions : [];
   const figures = positions.map((position) => rowFigures(position, quotes[position.symbol]));
   const now = Date.now();
+  const posture = buildPosture(probe);
 
   return (
     <div className="vx-page">
       <div>
         <h1 className="vx-title">Overview</h1>
         <p className="vx-lede">
-          Local posture for this build. The cards below describe the code that is running, not a
+          {posture.lede} The cards below describe the code that is running, not a
           live brokerage account.
         </p>
       </div>
@@ -390,7 +393,7 @@ export function OverviewPage() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard label="Orders" value="Not sent" detail="No broker is connected." />
           <KpiCard label="Live broker" value="Disabled" detail="The API refuses to boot if enabled." />
-          <KpiCard label="Authentication" value="Not configured" detail="Loopback binding is not a login." />
+          <KpiCard label="Authentication" value={posture.auth} detail={posture.authDetail} />
         </div>
       </section>
       <section aria-labelledby="live-prints">
@@ -451,9 +454,6 @@ export function OverviewPage() {
                     <p>
                       Entry <span className="font-mono">{position.entry}</span>
                     </p>
-                    {figure?.kind === "loading" ? <p className="text-muted">Unrealised is loading.</p> : null}
-                    {figure?.kind === "unavailable" ? <p>Unrealised is unavailable.</p> : null}
-                    {figure?.kind === "ready" ? <p>Unrealised {figure.unrealisedText}.</p> : null}
                     {figure?.kind === "loading" ? <p className="text-muted">Distance to stop is loading.</p> : null}
                     {figure?.kind === "unavailable" ? <p>Distance to stop is unavailable.</p> : null}
                     {figure?.kind === "ready" ? (
@@ -461,17 +461,12 @@ export function OverviewPage() {
                         Distance to stop {figure.distanceUsd} ({figure.distancePercent}).
                       </p>
                     ) : null}
-                    {figure?.kind === "loading" ? <p className="text-muted">Unrealised percent is loading.</p> : null}
-                    {figure?.kind === "unavailable" ? <p>Unrealised percent is unavailable.</p> : null}
-                    {figure?.kind === "ready" ? (
-                      <p>{unrealisedPercentLine(quote.status === "ready" ? quote.payload.price : "", position.entry)}</p>
-                    ) : null}
                     {freshness !== null && freshness.state !== "current" ? <p>{freshness.line}</p> : null}
                   </li>
                 );
               })}
             </ul>
-            <p className="mt-3 text-sm">{bookTotal(figures)}</p>
+            <p className="mt-3 text-sm text-muted">{PROFIT_HIDDEN}</p>
           </>
         ) : null}
       </section>
@@ -479,7 +474,7 @@ export function OverviewPage() {
         <h2 id="api-probe" className="vx-section-title">
           API probe
         </h2>
-        {probe.status === "loading" ? <p className="mt-3 text-sm text-muted">Checking the local API.</p> : null}
+        {probe.status === "loading" ? <p className="mt-3 text-sm text-muted">Checking the API.</p> : null}
         {probe.status === "error" ? (
           <p className="vx-alert mt-3" role="alert">
             API probe failed. No status was invented.

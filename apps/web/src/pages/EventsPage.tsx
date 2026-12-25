@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
+import { HOSTED_BUILD } from "../api/base";
 import { apiGet } from "../api/client";
 import { COINBASE_PRODUCTS, type BarResponse, type BarsResponse, type CoinbaseProduct } from "../api/types";
+import { WHERE } from "../content";
 import { candleAge } from "../market/candleAge";
 import { moveAgeLine } from "../market/moveAge";
 
@@ -240,7 +242,7 @@ export function EventsPage() {
       <div>
         <h1 className="vx-title">Events</h1>
         <p className="vx-lede">
-          Detected from Coinbase 1-minute candles on this machine. No order is sent.
+          Detected from Coinbase 1-minute candles{HOSTED_BUILD ? "" : ` ${WHERE}`}. No order is sent.
         </p>
       </div>
       {PRODUCTS.map((product) => (

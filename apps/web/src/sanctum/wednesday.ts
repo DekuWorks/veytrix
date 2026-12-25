@@ -37,6 +37,35 @@ export function nextWednesday(now: Date): string {
   return shiftIso(today.year, today.month, today.day, delta);
 }
 
+const BOARDROOM_HOUR = 9;
+
+/**
+ * The next Wednesday 9:00 AM session in New York, ready to show. From 9:00 on a
+ * Wednesday it moves to the following week. EST or EDT is the zone on the session date.
+ */
+export function nextBoardroom(now: Date): string {
+  const hour = Number(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York",
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(now),
+  );
+  const today = newYorkDate(now);
+  const started = today.weekday === "Wed" && hour >= BOARDROOM_HOUR;
+  const iso = started
+    ? shiftIso(today.year, today.month, today.day, 7)
+    : nextWednesday(now);
+  // 14:00 UTC is mid-morning in New York all year, well clear of the 2:00 AM clock change.
+  const zone = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    timeZoneName: "short",
+  })
+    .formatToParts(new Date(`${iso}T14:00:00Z`))
+    .find((part) => part.type === "timeZoneName")?.value;
+  return `${formatLongDate(iso)} • ${BOARDROOM_HOUR}:00 AM ${zone ?? "New York time"}`;
+}
+
 export function formatLongDate(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) {

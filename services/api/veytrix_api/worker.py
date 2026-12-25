@@ -7,22 +7,30 @@ a stored source mentions the subject and the reply cites that source.
 
 from __future__ import annotations
 
+import logging
 import os
 import signal
 import sys
 import time
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from urllib.parse import urlparse
 
 from sqlalchemy import func, select
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import InterfaceError, OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from veytrix_api.claude_provider import Speech, credential_present, stream_converse
 from veytrix_api.comms import delegate, roster, safety, store, tasks
 from veytrix_api.comms.envelope import Citation
 from veytrix_api.db import create_db_engine
+from veytrix_api.desks import EquityFetch, cycle_desks
+from veytrix_api.logging_config import configure_logging
 from veytrix_api.models import (
     ConversationRow,
     MessageRow,
@@ -34,11 +42,15 @@ from veytrix_api.models import (
 )
 from veytrix_api.settings import BootRefused, get_settings
 
+logger = logging.getLogger("veytrix")
+
 HEARTBEAT_SECONDS = 30
 STALE_SECONDS = 90
 DAILY_CALLS = 12
 DAILY_USD = Decimal("0.12")
 CALL_USD = Decimal("0.01")
+BACKOFF_START_SECONDS = 1.0
+BACKOFF_MAX_SECONDS = 60.0
 TRANSIENT_PREFIXES = ("HTTPError", "URLError", "TimeoutError", "provider_error", "empty_completion")
 
 
@@ -49,7 +61,8 @@ def _now() -> datetime:
 def assert_veytrix_database() -> None:
     settings = get_settings()
     port = urlparse(settings.database_url).port
-    if port == 5432:
+    # On the owner's Mac, 5432 is another project's database. Railway's Postgres uses 5432.
+    if port == 5432 and not settings.hosted:
         raise BootRefused("Refusing to boot: port 5432 is not the Veytrix database.")
 
 
@@ -651,10 +664,36 @@ def drain(db: Session, *, transport=None, worker_id: str = "local", limit: int =
     return done
 
 
-def _cycle_desks(db: Session, worker_id: str) -> None:
-    """One paper cycle. A Coinbase failure is stored as failed and does not raise."""
+@dataclass(frozen=True)
+class Feeds:
+    """Optional read-only sources. An unset one leaves its desks as they were."""
 
-    from veytrix_api.desks import cycle_desks
+    equities: EquityFetch | None = None
+    filings: Callable[[Session], int] | None = None
+
+
+NO_FEEDS = Feeds()
+
+
+def feeds_from_environment() -> Feeds:
+    from veytrix_api.sec_filings import FilingsRefresher, contact_from_environment
+    from veytrix_market.equity_bars import EquityBars, credentials_from_environment
+
+    credentials = credentials_from_environment()
+    contact = contact_from_environment()
+    logger.info(
+        "worker sources",
+        extra={"equity_bars": credentials is not None, "sec_filings": contact is not None},
+    )
+    return Feeds(
+        equities=EquityBars(credentials) if credentials else None,
+        filings=FilingsRefresher(contact) if contact else None,
+    )
+
+
+def _cycle_desks(db: Session, worker_id: str, equities: EquityFetch | None = None) -> None:
+    """One paper cycle. A price failure is stored as failed and does not raise."""
+
     from veytrix_market.coinbase import get_daily
 
     def fetch() -> list[tuple[datetime, Decimal]]:
@@ -662,17 +701,78 @@ def _cycle_desks(db: Session, worker_id: str) -> None:
         return [(bar.bar_start, bar.close) for bar in series.bars]
 
     try:
-        cycle_desks(db, fetch=fetch, worker_id=worker_id)
+        cycle_desks(db, fetch=fetch, worker_id=worker_id, equities=equities)
         db.commit()
     except Exception:
         db.rollback()
+
+
+def _database_is_away(exc: Exception) -> bool:
+    """True for an outage, or for a schema the pre-deploy migration has not finished."""
+
+    if isinstance(exc, (OperationalError, InterfaceError)):
+        return True
+    return isinstance(exc, ProgrammingError) and getattr(exc.orig, "sqlstate", None) == "42P01"
+
+
+def backoff_seconds(failures: int) -> float:
+    """1, 2, 4 ... capped at a minute."""
+
+    return min(BACKOFF_MAX_SECONDS, BACKOFF_START_SECONDS * 2 ** min(max(failures, 1) - 1, 10))
+
+
+def run_cycle(engine: Engine, worker_id: str, feeds: Feeds = NO_FEEDS) -> None:
+    with Session(engine) as db:
+        drain(db, worker_id=worker_id)
+        _cycle_desks(db, worker_id, feeds.equities)
+        if feeds.filings is not None:
+            feeds.filings(db)
+
+
+def loop(
+    engine: Engine,
+    worker_id: str,
+    *,
+    stopped: Callable[[], bool],
+    sleep: Callable[[float], None] = time.sleep,
+    cycle: Callable[[Engine, str], None] = run_cycle,
+) -> None:
+    """Run until stopped. A database outage waits and retries; any other error still exits."""
+
+    failures = 0
+    while not stopped():
+        wait = 2.0
+        try:
+            cycle(engine, worker_id)
+        except (OperationalError, InterfaceError, ProgrammingError) as exc:
+            if not _database_is_away(exc):
+                raise
+            failures += 1
+            wait = backoff_seconds(failures)
+            logger.warning(
+                "worker is waiting for the database",
+                extra={
+                    "error_class": type(exc).__name__,
+                    "failures": failures,
+                    "retry_seconds": wait,
+                },
+            )
+        else:
+            if failures:
+                logger.info("worker reconnected", extra={"failures": failures})
+            failures = 0
+        for _ in range(max(1, round(wait / 0.5))):
+            if stopped():
+                return
+            sleep(0.5)
 
 
 def main() -> None:
     """Loop until SIGINT or SIGTERM. `--once` still drains a single batch for tests."""
 
     assert_veytrix_database()
-    once = "--once" in sys.argv
+    settings = get_settings()
+    configure_logging(settings.log_level)
     stop = False
 
     def _stop(_signum: int, _frame: object) -> None:
@@ -681,18 +781,15 @@ def main() -> None:
 
     signal.signal(signal.SIGINT, _stop)
     signal.signal(signal.SIGTERM, _stop)
-    engine = create_db_engine(get_settings())
-    worker_id = f"local-{os.getpid()}"
-    while not stop:
-        with Session(engine) as db:
-            drain(db, worker_id=worker_id)
-            _cycle_desks(db, worker_id)
-        if once or stop:
-            return
-        for _ in range(4):
-            if stop:
-                return
-            time.sleep(0.5)
+    engine = create_db_engine(settings)
+    feeds = feeds_from_environment()
+    # A container's main process is always pid 1, so hosted workers need a random name.
+    suffix = uuid.uuid4().hex[:8] if settings.hosted else str(os.getpid())
+    worker_id = f"{settings.veytrix_env}-{suffix}"
+    if "--once" in sys.argv:
+        run_cycle(engine, worker_id, feeds)
+        return
+    loop(engine, worker_id, stopped=lambda: stop, cycle=partial(run_cycle, feeds=feeds))
 
 
 if __name__ == "__main__":

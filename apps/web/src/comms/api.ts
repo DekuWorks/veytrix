@@ -1,3 +1,4 @@
+import { API_BASE, noteStatus } from "../api/base";
 import { apiGet, apiPatch, apiPost } from "../api/client";
 import type { AgentCode } from "../api/types";
 import { takeEvents } from "./stream";
@@ -9,7 +10,6 @@ import type {
 } from "./types";
 
 const BASE = "/api/v1/comms";
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 type MessagePage = {
   conversation_id: string;
@@ -108,10 +108,11 @@ export async function sendMessageStream(
       content,
       client_message_id: crypto.randomUUID().replace(/-/g, "").slice(0, 32),
     }),
-    credentials: "omit",
+    credentials: "same-origin",
     signal: handlers.signal,
   });
   if (!response.ok || response.body === null) {
+    noteStatus(response.status);
     throw new Error(`The stream answered ${response.status}.`);
   }
   const reader = response.body.getReader();

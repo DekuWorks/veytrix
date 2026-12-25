@@ -10,4 +10,4 @@ alwaysApply: false
 - Keep market data generation, risk maths, and HTTP routes in their own packages.
 - New routes belong under `/api/v1` and need an OpenAPI snapshot update via `python scripts/export_openapi.py`.
 - Do not log secrets, database URLs, or request bodies.
-- Alembic upgrades stay local. Do not seed prices into Postgres.
+- Run Alembic by hand on a local database only. Railway's pre-deploy command updates the hosted one. Do not seed prices into Postgres.

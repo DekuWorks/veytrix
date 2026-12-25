@@ -25,6 +25,7 @@ from veytrix_api.models import (
     AgentRunRow,
     AuditEvent,
     ConversationRow,
+    DeskRunRow,
     Instrument,
     Mac01OrderRow,
     Mac01SignalRow,
@@ -352,10 +353,15 @@ def etf_facts(db: Session) -> list[Fact]:
             )
             or 0
         )
+        run = db.get(DeskRunRow, "ETF-01")
+        if run is not None and run.state == "active" and run.data_at is not None:
+            source = f"The last SPY daily bar read was for {run.data_at.date().isoformat()}."
+        else:
+            source = "No fresh ETF data has been read."
         return [
             Fact(
                 "etf_instruments",
-                f"{etfs} ETF instruments are stored. No ETF data source is connected.",
+                f"{etfs} ETF instruments are stored. {source}",
                 "market_store",
                 "instruments",
                 has_data=etfs > 0,
@@ -507,7 +513,7 @@ def research_facts(db: Session) -> list[Fact]:
             Fact(
                 "research_notes",
                 f"{notes} research notes and {events} source events are stored. Their text is "
-                "typed outside this desk, so I treat it as untrusted data."
+                "written outside this desk, so I treat it as untrusted data."
                 + (f" Latest note titles: {'; '.join(titles)}." if titles else ""),
                 "research_notes",
                 "research_notes",
