@@ -14,6 +14,7 @@ Class: **config** is safe to share, **secret** must never be committed or logged
 | `VEYTRIX_OWNER_PASSWORD_HASH` | API settings, hosted only | secret | unset | scrypt hash from `scripts/create_owner_login.py`. Missing or weak refuses a hosted boot. |
 | `VEYTRIX_OWNER_TOTP_SECRET` | API settings, hosted only | secret | unset | Authenticator key from the same script. Changing either value ends every session. |
 | `VEYTRIX_PUBLIC_ORIGIN` | API settings, hosted only | config | unset | The exact `https://` address of the site. A write from any other origin is refused. |
+| `VEYTRIX_TRUSTED_PROXY` | API settings, hosted only | config | unset | Host or address of the web service. The API trusts `X-Real-IP` only from that peer. Missing refuses a hosted boot. |
 | `VEYTRIX_MODE` | API settings | config | `development` | `development`, `paper`, or `live`. Default `development`. `live` refuses boot. Development does not need Claude, Supabase, or Alpaca. |
 | `VEYTRIX_ENABLE_LIVE_BROKER` | API settings | gate | unset or `0` | Truthy refuses boot. Never set it. |
 | `ANTHROPIC_API_KEY` | `veytrix_api/providers.py` (presence only) | secret | unset | The API checks that a non-empty value exists and does not log or return it. Unset means the mock path. A set value is still not a connection. No request is sent. |

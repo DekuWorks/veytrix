@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session
 
 from comms_helpers import scratch_database
-from hosted_helpers import ORIGIN, PASSWORD, hosted_settings, login_values
+from hosted_helpers import ORIGIN, PASSWORD, WEB_PROXY, hosted_settings, login_values
 from veytrix_api import auth
 from veytrix_api.credentials import parse_totp_secret, totp_code
 from veytrix_api.main import create_app
@@ -69,20 +69,22 @@ def every_path(app) -> list[str]:
     return sorted(paths)
 
 
-def test_every_route_is_private_except_health_and_login(app, client: TestClient) -> None:
+def test_every_route_is_private_except_health_and_login(app) -> None:
     paths = every_path(app)
     assert len(paths) > 50
     opened = set()
-    seen: list[tuple[str, str]] = []
-    for path in paths:
-        url = path.replace("{", "").replace("}", "")
-        for method in METHODS:
-            # A fresh address each time, so the rate limit cannot stand in for the login.
-            caller = {"X-Real-IP": f"203.0.{len(seen) // 250}.{len(seen) % 250}"}
-            seen.append((method, path))
-            response = client.request(method, url, headers={**WRITE, **caller})
-            if response.status_code != 401:
-                opened.add((method, path))
+    seen = 0
+    with TestClient(app, base_url=ORIGIN, client=(WEB_PROXY, 50000)) as client:
+        for path in paths:
+            url = path.replace("{", "").replace("}", "")
+            for method in METHODS:
+                # nginx would set a caller address. A fresh one keeps the burst
+                # from standing in for the login check.
+                caller = {"X-Real-IP": f"203.0.{seen // 250}.{seen % 250}"}
+                seen += 1
+                response = client.request(method, url, headers={**WRITE, **caller})
+                if response.status_code != 401:
+                    opened.add((method, path))
     assert opened == {("GET", "/api/v1/health"), ("POST", LOGIN)}
 
 
@@ -160,15 +162,19 @@ def test_a_code_works_once(client: TestClient) -> None:
     assert sign_in(client, value=value).status_code == 401
 
 
-def test_failures_are_limited_per_caller_even_with_the_right_password(client: TestClient) -> None:
-    attacker = {"X-Real-IP": "203.0.113.9"}
-    for _ in range(auth.MAX_FAILURES_PER_CLIENT):
-        assert sign_in(client, password="wrong password here", **attacker).status_code == 401
-    blocked = sign_in(client, **attacker)
-    assert blocked.status_code == 429
-    assert blocked.headers["retry-after"] == "900"
+def test_failures_are_limited_per_caller_even_with_the_right_password(app) -> None:
+    with TestClient(app, base_url=ORIGIN, client=("203.0.113.9", 50000)) as attacker:
+        for _ in range(auth.MAX_FAILURES_PER_CLIENT):
+            assert sign_in(attacker, password="wrong password here").status_code == 401
+        blocked = sign_in(attacker)
+        assert blocked.status_code == 429
+        assert blocked.headers["retry-after"] == "900"
+        # A forged header must not open a fresh lockout bucket for the same peer.
+        forged = sign_in(attacker, **{"X-Real-IP": "198.51.100.4"})
+        assert forged.status_code == 429
 
-    assert sign_in(client, **{"X-Real-IP": "198.51.100.4"}).status_code == 200
+    with TestClient(app, base_url=ORIGIN, client=("198.51.100.4", 50000)) as other:
+        assert sign_in(other).status_code == 200
 
 
 def test_failures_are_limited_in_total(app, client: TestClient) -> None:
@@ -263,17 +269,16 @@ def test_database_outage_refuses_instead_of_opening(app, client: TestClient) -> 
     assert "local-dev-only" not in response.text
 
 
-def test_rate_limit_is_per_caller_behind_the_proxy(database_url: str) -> None:
+def test_rate_limit_is_per_caller_and_ignores_a_forged_real_ip(database_url: str) -> None:
     application = create_app(hosted_settings(rate_limit_per_minute=2))
-    with TestClient(application, base_url=ORIGIN) as client:
-        first = {"X-Real-IP": "203.0.113.9"}
-        assert [client.get(DIAGNOSTICS, headers=first).status_code for _ in range(3)] == [
-            401,
-            401,
-            429,
-        ]
-        other = client.get(DIAGNOSTICS, headers={"X-Real-IP": "198.51.100.4"})
-        assert other.status_code == 401
+    application.state.engine.dispose()
+    application.state.engine = create_engine(database_url)
+    with TestClient(application, base_url=ORIGIN, client=("203.0.113.9", 50000)) as first:
+        assert [first.get(DIAGNOSTICS).status_code for _ in range(3)] == [401, 401, 429]
+        forged = first.get(DIAGNOSTICS, headers={"X-Real-IP": "198.51.100.4"})
+        assert forged.status_code == 429
+    with TestClient(application, base_url=ORIGIN, client=("198.51.100.4", 50000)) as other:
+        assert other.get(DIAGNOSTICS).status_code == 401
     application.state.engine.dispose()
 
 

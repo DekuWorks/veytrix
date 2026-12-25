@@ -52,7 +52,10 @@ def login(
             settings,
             password=body.password.get_secret_value(),
             code=body.code.get_secret_value(),
-            client=client_key(request.scope, trust_proxy=True),
+            client=client_key(
+                request.scope,
+                trusted_proxy=settings.trusted_proxy if settings.hosted else "",
+            ),
         )
         expires_at = auth.session_expiry(db, settings, token)
     except auth.LoginThrottled:

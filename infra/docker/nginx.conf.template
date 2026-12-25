@@ -1,7 +1,9 @@
 # Rendered at start by the nginx image. ${PORT}, ${API_UPSTREAM} and
 # ${NGINX_LOCAL_RESOLVERS} come from the environment; every other $name is nginx's own.
 
-# Railway's edge sets X-Real-IP. Without an edge, use the peer address.
+# Railway's public edge overwrites X-Real-IP. Forward that value. The socket
+# peer is Railway's proxy, not the visitor. Without an edge header, use the peer.
+# This build has not proven the live overwrite. PENDING.md item 32 stays open.
 map $http_x_real_ip $caller_ip {
   default $http_x_real_ip;
   ""      $remote_addr;

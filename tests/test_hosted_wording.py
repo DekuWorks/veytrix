@@ -13,7 +13,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from comms_helpers import scratch_database
-from hosted_helpers import ORIGIN, PASSWORD, hosted_settings, login_values
+from hosted_helpers import ORIGIN, PASSWORD, WEB_PROXY, hosted_settings, login_values
 from veytrix_api.auth import LOGIN_PATH
 from veytrix_api.comms import discussion, facts
 from veytrix_api.credentials import parse_totp_secret, totp_code
@@ -68,10 +68,12 @@ def hosted(database_url: str):
     app = create_app(hosted_settings(veytrix_mode="paper"))
     app.state.engine.dispose()
     app.state.engine = create_engine(database_url)
-    with TestClient(app, base_url=ORIGIN) as client:
+    with TestClient(app, base_url=ORIGIN, client=(WEB_PROXY, 50000)) as client:
         code = totp_code(parse_totp_secret(login_values()[1]), int(time.time()) // 30)
         signed_in = client.post(
-            LOGIN_PATH, json={"password": PASSWORD, "code": code}, headers={"Origin": ORIGIN}
+            LOGIN_PATH,
+            json={"password": PASSWORD, "code": code},
+            headers={"Origin": ORIGIN, "X-Real-IP": "203.0.113.50"},
         )
         assert signed_in.status_code == 200, signed_in.text
         yield client

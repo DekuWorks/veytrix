@@ -60,6 +60,11 @@ def test_public_origin_must_be_an_exact_https_origin(origin: str) -> None:
         create_app(hosted_settings(public_origin=origin))
 
 
+def test_hosted_api_needs_the_web_proxy_address() -> None:
+    with pytest.raises(BootRefused, match="VEYTRIX_TRUSTED_PROXY"):
+        create_app(hosted_settings(trusted_proxy=""))
+
+
 @pytest.mark.parametrize(
     "url",
     [

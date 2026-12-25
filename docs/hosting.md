@@ -71,7 +71,7 @@ Each code works once and changes every 30 seconds. You stay signed in for up to 
 2. Sign in from your phone with the Mac off.
 3. The Sanctum page shows Crypto, Stock and ETF with a source and a date.
 4. Restart the worker. The desks report again within a minute.
-5. Sign in with a made-up `X-Real-IP` header, then check that the stored attempt used your real address. If it did not, sign-in limits can be dodged.
+5. Sign in with a made-up `X-Real-IP` header, then check that the stored attempt used your real address. If it did not, sign-in limits can be dodged. This live Railway check has not been run.
 6. Restore one database backup into a scratch database, so you know that it works.
 
 ## How the database is updated

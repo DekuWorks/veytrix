@@ -103,7 +103,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # The last middleware added runs first: correlation, then the rate limit, then sign-in.
     if active.hosted:
         app.add_middleware(OwnerAuthMiddleware, settings=active)
-    app.add_middleware(RateLimitMiddleware, limiter=app.state.limiter, trust_proxy=active.hosted)
+    app.add_middleware(
+        RateLimitMiddleware,
+        limiter=app.state.limiter,
+        trusted_proxy=active.trusted_proxy if active.hosted else "",
+    )
     app.add_middleware(CorrelationMiddleware)
     if active.hosted:
         # The web service proxies /api on its own origin, so no cross-origin access is needed.

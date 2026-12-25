@@ -6,6 +6,7 @@ import ipaddress
 import json
 import logging
 import re
+import socket
 import time
 import uuid
 from collections.abc import Callable
@@ -29,29 +30,77 @@ def correlation_id_from_headers(headers: list[tuple[bytes, bytes]]) -> str:
     return str(uuid.uuid4())
 
 
-def client_key(scope: dict, *, trust_proxy: bool) -> str:
-    """Identify the caller for rate limits.
+_PROXY_CACHE: dict[str, tuple[float, frozenset[str]]] = {}
+_PROXY_CACHE_SECONDS = 10.0
 
-    Hosted requests all arrive from the web service, so the peer address would put
-    every caller in one bucket. Railway's edge sets `X-Real-IP` and nginx passes it
-    on. The header is trusted only in hosted mode, where the API has no public URL.
-    """
 
-    client = scope.get("client")
-    peer = client[0] if client else "unknown"
-    if not trust_proxy:
-        return peer
-    values = [value for name, value in scope.get("headers", []) if name.lower() == b"x-real-ip"]
-    if len(values) != 1:
-        return peer
+def _normalise_address(value: str) -> str:
     try:
-        address = ipaddress.ip_address(values[0].decode("latin-1").strip())
+        address = ipaddress.ip_address(value)
     except ValueError:
-        return peer
+        return value
     if isinstance(address, ipaddress.IPv6Address):
         # One IPv6 customer usually holds a whole /64.
         return str(ipaddress.ip_network((address, 64), strict=False))
     return str(address)
+
+
+def _resolved_proxy_addresses(trusted_proxy: str) -> frozenset[str]:
+    now = time.monotonic()
+    cached = _PROXY_CACHE.get(trusted_proxy)
+    if cached is not None and now - cached[0] < _PROXY_CACHE_SECONDS:
+        return cached[1]
+    addresses: set[str] = set()
+    try:
+        addresses.add(str(ipaddress.ip_address(trusted_proxy)))
+    except ValueError:
+        try:
+            for item in socket.getaddrinfo(trusted_proxy, None):
+                addresses.add(str(ipaddress.ip_address(item[4][0])))
+        except (socket.gaierror, ValueError):
+            addresses = set()
+    resolved = frozenset(addresses)
+    _PROXY_CACHE[trusted_proxy] = (now, resolved)
+    return resolved
+
+
+def _peer_is_trusted_proxy(peer: str, trusted_proxy: str) -> bool:
+    if not trusted_proxy:
+        return False
+    if peer == trusted_proxy:
+        return True
+    try:
+        peer_ip = str(ipaddress.ip_address(peer))
+    except ValueError:
+        return False
+    return peer_ip in _resolved_proxy_addresses(trusted_proxy)
+
+
+def _header_caller(scope: dict) -> str | None:
+    values = [value for name, value in scope.get("headers", []) if name.lower() == b"x-real-ip"]
+    if len(values) != 1:
+        return None
+    try:
+        address = ipaddress.ip_address(values[0].decode("latin-1").strip())
+    except ValueError:
+        return None
+    return _normalise_address(str(address))
+
+
+def client_key(scope: dict, *, trusted_proxy: str = "") -> str:
+    """Identify the caller for rate limits and login lockout.
+
+    `X-Real-IP` is trusted only when the TCP peer is the known web proxy.
+    A header on a direct API connection is ignored.
+    """
+
+    client = scope.get("client")
+    peer = client[0] if client else "unknown"
+    if _peer_is_trusted_proxy(peer, trusted_proxy.strip()):
+        forwarded = _header_caller(scope)
+        if forwarded is not None:
+            return forwarded
+    return _normalise_address(peer)
 
 
 class CorrelationMiddleware:
@@ -96,17 +145,20 @@ class RateLimitMiddleware:
     """Counts requests in this process. Only `GET /api/v1/health` is exempt, for probes."""
 
     def __init__(
-        self, app: Callable, limiter: ProcessLocalRateLimiter, trust_proxy: bool = False
+        self,
+        app: Callable,
+        limiter: ProcessLocalRateLimiter,
+        trusted_proxy: str = "",
     ) -> None:
         self.app = app
         self.limiter = limiter
-        self.trust_proxy = trust_proxy
+        self.trusted_proxy = trusted_proxy
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http" or (scope["method"], scope["path"]) == HEALTH_ROUTE:
             await self.app(scope, receive, send)
             return
-        key = client_key(scope, trust_proxy=self.trust_proxy)
+        key = client_key(scope, trusted_proxy=self.trusted_proxy)
         allowed, remaining = self.limiter.check(key)
         limit_headers = [
             (b"x-ratelimit-limit", str(self.limiter.limit).encode("ascii")),
