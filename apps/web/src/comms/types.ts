@@ -69,7 +69,9 @@ export type Conversation = {
 export type Flags = {
   flags: Record<string, boolean>;
   realtime: "not_configured" | "configured";
-  model: "not_configured";
+  model: "not_configured" | "disconnected" | "connected";
+  model_last_verified_at?: string | null;
+  model_error_class?: string | null;
   language: "en";
   note: string;
 };

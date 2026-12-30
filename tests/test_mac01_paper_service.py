@@ -134,6 +134,9 @@ def test_actual_paper_submit_uses_existing_engine_and_keeps_other_positions_unto
         stored = db.get(PaperBrokerStatusRow, "alpaca-paper")
         public = json.dumps(stored.details)
         assert stored.state == "connected" and stored.account_status == "ACTIVE"
+        assert stored.details["config"]["submit_orders"] is True
+        assert stored.details["config"]["max_notional_per_trade"] == "100.00"
+        assert "expected_account_number" not in stored.details["config"]
         assert ACCOUNT_NUMBER not in public
         assert all(secret not in public for secret in paper_env().secrets())
         assert broker.submitted[0].client_order_id not in public
@@ -148,6 +151,8 @@ def test_dry_run_never_submits_even_with_valid_paper_credentials(engine, dry_run
     assert broker.submitted == [] and orders(engine) == []
     assert result["details"]["last_run"]["decision"] == "DRY_RUN"
     assert result["details"]["submission_enabled"] is False
+    assert result["details"]["dry_run"] is True
+    assert result["details"]["config"]["submit_orders"] is submit_orders
 
 
 def test_missing_credentials_stays_alive_with_a_persisted_unconfigured_status(engine):

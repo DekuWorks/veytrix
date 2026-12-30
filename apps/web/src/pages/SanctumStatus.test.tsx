@@ -45,6 +45,23 @@ afterEach(() => {
 });
 
 describe("Sanctum connection freshness", () => {
+  it("distinguishes expired Claude verification from a rejected provider connection", async () => {
+    let expired = true;
+    vi.mocked(apiGet).mockImplementation((path) => {
+      if (path === "/api/v1/system/status") return Promise.resolve(SYSTEM);
+      if (path === "/api/v1/inference/language") return Promise.resolve({
+        ...LANGUAGE, claude: "disconnected", connected: false, speech_origin: "simulated",
+        error_class: expired ? "verification_expired" : "authentication_failed",
+      });
+      return Promise.reject(new Error("unavailable"));
+    });
+    await show();
+    expect(value("Claude")).toHaveTextContent("Not recently checked");
+    expired = false;
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    expect(value("Claude")).toHaveTextContent("disconnected");
+  });
+
   it("refreshes platform and provider status after an outage", async () => {
     let offline = false;
     vi.mocked(apiGet).mockImplementation((path) => {

@@ -69,6 +69,8 @@ describe("paper operations display contract", () => {
     expect(screen.getByRole("region", { name: "Simulated fill history" })).toHaveTextContent("0.01");
     expect(screen.getByText(/Starting virtual balance \$10,000.00/)).toBeInTheDocument();
     expect(screen.getByText("Simulation policy")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pause simulation" })).toHaveAccessibleDescription(/Shared paper pause blocks all MAC-01 cycles, including sells/);
+    expect(screen.getByText(/In the separate internal simulated account, it blocks new entries while protective exits continue/)).toBeInTheDocument();
   });
 
   it("does not turn missing or disallowed P&L into zero", () => {

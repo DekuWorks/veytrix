@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Link } from "react-router-dom";
+import { SHARED_PAPER_PAUSE_NOTICE } from "../content";
 import {
   dateLabel, DESK_NAMES, money, percentage, readable, snapshotCurrent, workerCurrent,
   type PaperAnalysis, type PaperDesk,
@@ -74,7 +75,7 @@ export function PaperOperationsHeader({
       {data && !current ? <p className="po-notice" role="status">This is the last recorded snapshot. Current worker and account status could not be confirmed.</p> : null}
       {data && !data.enabled ? <p className="po-note">Scheduled internal simulation is not enabled. Stored records remain available.</p> : null}
       {data && data.enabled && current && !connected ? <p className="po-notice">The worker has no fresh heartbeat. These records do not confirm that jobs are running now.</p> : null}
-      {account?.risk?.halted && !account.paused ? <p className="po-notice" role="status">New simulated entries are on hold: {readable(account.risk.reason)}. Protective exit checks continue.</p> : null}
+      {account?.risk?.halted && !account.paused ? <p className="po-notice" role="status">New simulated entries are on hold: {readable(account.risk.reason)}. The internal book continues protective exit checks.</p> : null}
       {data ? (
         <>
           {!compact ? <dl className="po-counts">
@@ -90,7 +91,7 @@ export function PaperOperationsHeader({
         </>
       ) : null}
       {controlNote ? <p className="po-notice" role="status">{controlNote}</p> : null}
-      {controls && data?.enabled && account ? <p id={pauseHelpId} className="po-note">Pause blocks new simulated entries; the worker continues monitoring existing positions for protective exits.</p> : null}
+      {controls && data?.enabled && account ? <p id={pauseHelpId} className="po-note">{SHARED_PAPER_PAUSE_NOTICE}</p> : null}
     </section>
   );
 }

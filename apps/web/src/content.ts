@@ -21,6 +21,9 @@ export const RUNNER_NOTICE = HOSTED_BUILD
   ? "Orders are placed only by the MAC-01 scheduled runner, never from this page."
   : "Orders are placed only by the scheduled runner on this machine.";
 
+export const SHARED_PAPER_PAUSE_NOTICE =
+  "Shared paper pause blocks all MAC-01 cycles, including sells. In the separate internal simulated account, it blocks new entries while protective exits continue. Already submitted Alpaca orders are not cancelled.";
+
 export const AUTH_NOTICE =
   "Authentication is not configured. This local app is not an access control.";
 

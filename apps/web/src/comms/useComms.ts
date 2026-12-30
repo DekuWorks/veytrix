@@ -110,21 +110,44 @@ export function useComms(): CommsState {
 
   useEffect(() => {
     let cancelled = false;
-    void getFlags()
-      .then((body) => {
-        if (!cancelled) {
-          setFlags(body);
-          setRealtime(body.realtime === "configured" ? "connecting" : "not_configured");
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAvailable(false);
-        }
-      });
+    let generation = 0;
+    let controller: AbortController | undefined;
+    let deadline: number | undefined;
+    const loadFlags = () => {
+      controller?.abort();
+      window.clearTimeout(deadline);
+      const active = new AbortController();
+      controller = active;
+      const ticket = ++generation;
+      const current = () => !cancelled && ticket === generation && !active.signal.aborted;
+      const fail = () => {
+        if (!current()) return;
+        setFlags(null);
+        setRealtime((state) => state === "not_configured" ? state : "polling");
+      };
+      deadline = window.setTimeout(() => { fail(); active.abort(); }, 10_000);
+      void getFlags({ signal: active.signal }).then((body) => {
+        if (!current()) return;
+        if (!body || !["not_configured", "disconnected", "connected"].includes(body.model)
+          || !["not_configured", "configured"].includes(body.realtime)) { fail(); return; }
+        setFlags(body);
+        setRealtime((state) => body.realtime === "configured"
+          ? state === "not_configured" ? "connecting" : state : "not_configured");
+      }).catch(fail).finally(() => { if (ticket === generation) window.clearTimeout(deadline); });
+    };
+    const refreshVisible = () => { if (document.visibilityState !== "hidden") loadFlags(); };
+    loadFlags();
+    const flagPoll = window.setInterval(refreshVisible, 30_000);
+    window.addEventListener("focus", refreshVisible);
+    document.addEventListener("visibilitychange", refreshVisible);
     void refresh();
     return () => {
       cancelled = true;
+      controller?.abort();
+      window.clearTimeout(deadline);
+      window.clearInterval(flagPoll);
+      window.removeEventListener("focus", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
   }, [refresh]);
 
@@ -151,7 +174,7 @@ export function useComms(): CommsState {
       dead = true;
       close?.();
     };
-  }, [flags, refresh]);
+  }, [flags?.realtime, refresh]);
 
   useEffect(() => {
     const interval = realtime === "connected" ? POLL_WITH_DOORBELL_MS : POLL_MS;

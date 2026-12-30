@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { ApiError, errorDetail } from "../../api/client";
 import type { AgentCode } from "../../api/types";
 import { loadMessages, loadTasks, markRead, openDirect, sendMessageStream, type TaskRow } from "../../comms/api";
-import type { CommsMessage, Conversation, SendResult } from "../../comms/types";
+import type { CommsMessage, Conversation, Flags, SendResult } from "../../comms/types";
+import { ModelReadiness } from "../../comms/ModelReadiness";
 import { ChatThread } from "./ChatThread";
 import { useCompactLayout } from "../useCompactLayout";
 import "./comms.css";
@@ -20,6 +21,7 @@ type ChatPanelProps = {
   name: string;
   role: string;
   status: string;
+  modelFlags?: Flags | null;
   floating: boolean;
   following: boolean;
   onFollow: (value: boolean) => void;
@@ -40,6 +42,7 @@ export function ChatPanel({
   name,
   role,
   status,
+  modelFlags,
   floating,
   following,
   onFollow,
@@ -256,6 +259,7 @@ export function ChatPanel({
       <p className="sx-note">
         {status}. Replies are labelled by source. Orders remain simulated.
       </p>
+      <ModelReadiness flags={modelFlags} />
       {loading ? <p className="cx-empty">Opening the conversation…</p> : null}
       {error ? (
         <div className="cx-error" role="alert">

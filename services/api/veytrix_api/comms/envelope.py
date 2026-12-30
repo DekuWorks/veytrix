@@ -164,7 +164,9 @@ class FeedResponse(Safety):
 class FlagsResponse(Safety):
     flags: dict[str, bool]
     realtime: Literal["not_configured", "configured"]
-    model: Literal["not_configured"] = "not_configured"
+    model: Literal["not_configured", "disconnected", "connected"] = "not_configured"
+    model_error_class: str | None = None
+    model_last_verified_at: str | None = None
     language: Literal["en"] = "en"
     note: str
 

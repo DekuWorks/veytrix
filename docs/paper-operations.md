@@ -93,6 +93,8 @@ It verifies the paper account every 60 seconds, runs the strategy once at startu
 
 The shared owner pause, MAC-01 pause and kill switch are checked before strategy work and again immediately before submission. Missing or busy control rows block submission. Missing credentials produce `not_configured` while the process remains alive. A rejected credential produces `disconnected` and a sanitized error code. The dashboard requires an unblocked ACTIVE paper account checked within 120 seconds before displaying the broker as connected.
 
+The shared pause stops **all MAC-01 submissions, including crossover sells**. Continued protective stop/target processing under pause applies only to the internal simulated account. MAC-01 is a separate crossover strategy and does not acquire the internal account's stop/target rules or percentage-based risk limits.
+
 Deploy this service only when its credentials can be configured and verified. Use the existing Python image/build context, one replica, private networking only, `DATABASE_URL=${{postgres.DATABASE_URL}}`, and the hosted paper flags. Reference the paper credentials from the worker (`${{worker.ALPACA_PAPER_API_KEY}}` and `${{worker.ALPACA_PAPER_SECRET_KEY}}`) so a key replacement has one source. It does not need Claude or owner login secrets.
 
 ## Railway rollout and recovery
@@ -116,6 +118,21 @@ api/ANTHROPIC_API_KEY
 ```
 
 Keep the existing owner authentication variables and SEC contact value. Credential presence alone is not a successful provider check. A 401 means the provider rejected the saved credential; rotating a key requires updating all services that use it.
+
+The API may reference `${{worker.ANTHROPIC_API_KEY}}` so both processes use the same provider credential without duplicating the value in source control. Redeploy both consumers after replacing a referenced credential. Never add provider secrets to frontend variables, application source, test fixtures, logs, or Git history.
+
+### Owner communication check before paper submission
+
+For the owner's activation request, keep `/paper/control` paused while connecting providers. A paper runner can be started with `--dry-run` to verify account health without allowing submissions. Adding a key is not permission to skip this check.
+
+1. Confirm authenticated owner access, current worker activity, and the remaining shared inference allowance.
+2. Open the Roads direct conversation and send `What are you working on?` through the same streaming endpoint used by Sanctum. Require a persisted `model_generated` response with Anthropic provider evidence; HTTP 200 or streamed chunks alone are insufficient.
+3. Repeat the same request with the same `client_message_id` to confirm it returns the original messages without another provider attempt.
+4. Ask Roads `Have Astra research <subject>`, using a subject already present in the stored research records. Verify Astra's and Aegis's tasks finish with stored evidence, and Roads records a summary citing those messages. At least one worker-generated reply must have actual provider evidence to verify the worker credential separately from the API.
+5. Re-read the conversation after a new owner session, then verify the current paper account, data access, reconciliation, pause controls, and daemon readiness.
+6. Only after the requested checks pass, enable the reviewed paper runner and resume the shared pause. A valid strategy signal is still required; do not place an arbitrary order merely to show activity.
+
+This sequence normally uses three model attempts. Check the remaining allowance first, avoid a separate paid probe when the actual chat can establish connectivity, and do not reset the budget ledger to force a pass. The inference verification window can expire while an idle provider remains usable; the UI reports evidence age rather than inventing a fresh connection.
 
 The API's existing pre-deploy command applies migration `0018_paper_operations`. Do not migrate the hosted database manually. The worker retries when it reaches a table before the deployment's migration completes. Only the web service is public.
 

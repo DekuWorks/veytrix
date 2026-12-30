@@ -169,13 +169,17 @@ def beat_floor(db: Session, worker_id: str) -> None:
 
 
 def fresh(
-    heartbeat_at: datetime | None, worker_id: str | None, now: datetime | None = None
+    heartbeat_at: datetime | None,
+    worker_id: str | None,
+    now: datetime | None = None,
+    *,
+    max_age_seconds: int = HEARTBEAT_SECONDS,
 ) -> bool:
     if heartbeat_at is None or not worker_id:
         return False
     current = now or _now()
     moment = heartbeat_at if heartbeat_at.tzinfo else heartbeat_at.replace(tzinfo=UTC)
-    return (current - moment).total_seconds() <= HEARTBEAT_SECONDS
+    return 0 <= (current - moment).total_seconds() <= max_age_seconds
 
 
 def recover_stale(db: Session) -> int:
