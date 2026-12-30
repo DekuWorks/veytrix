@@ -12,7 +12,9 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(
+  path: string, init?: RequestInit, notifySignedOut = true,
+): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Accept", "application/json");
   if (init?.body !== undefined) {
@@ -34,18 +36,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
   }
   if (!response.ok) {
-    noteStatus(response.status);
+    if (notifySignedOut) noteStatus(response.status);
     throw new ApiError(response.status, body);
   }
   return body as T;
 }
 
-export function apiGet<T>(path: string, options?: { signal?: AbortSignal }): Promise<T> {
-  return request<T>(path, options);
+export function apiGet<T>(
+  path: string, options?: { signal?: AbortSignal; notifySignedOut?: boolean },
+): Promise<T> {
+  const { notifySignedOut = true, ...init } = options ?? {};
+  return request<T>(path, init, notifySignedOut);
 }
 
-export function apiPost<T>(path: string, payload: unknown): Promise<T> {
-  return request<T>(path, { method: "POST", body: JSON.stringify(payload) });
+export function apiPost<T>(
+  path: string, payload: unknown, options?: { signal?: AbortSignal },
+): Promise<T> {
+  return request<T>(path, { ...options, method: "POST", body: JSON.stringify(payload) });
 }
 
 export function apiPatch<T>(path: string, payload: unknown): Promise<T> {

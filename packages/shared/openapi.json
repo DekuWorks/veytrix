@@ -278,6 +278,18 @@
         "title": "AuditLogListResponse",
         "type": "object"
       },
+      "AuthenticatorRequired": {
+        "properties": {
+          "requires_authenticator": {
+            "const": true,
+            "default": true,
+            "title": "Requires Authenticator",
+            "type": "boolean"
+          }
+        },
+        "title": "AuthenticatorRequired",
+        "type": "object"
+      },
       "BarResponse": {
         "properties": {
           "bar_start": {
@@ -1705,6 +1717,46 @@
           "speech_origin"
         ],
         "title": "LanguagePosture",
+        "type": "object"
+      },
+      "LoginOptions": {
+        "properties": {
+          "phone_available": {
+            "default": false,
+            "title": "Phone Available",
+            "type": "boolean"
+          },
+          "providers": {
+            "items": {
+              "enum": [
+                "google",
+                "apple"
+              ],
+              "type": "string"
+            },
+            "title": "Providers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "providers"
+        ],
+        "title": "LoginOptions",
+        "type": "object"
+      },
+      "LoginOptionsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "options",
+            "title": "Intent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent"
+        ],
+        "title": "LoginOptionsRequest",
         "type": "object"
       },
       "LoginRequest": {
@@ -3980,6 +4032,57 @@
         "title": "PatchConversation",
         "type": "object"
       },
+      "PhoneCodeSent": {
+        "properties": {
+          "requires_phone_code": {
+            "const": true,
+            "default": true,
+            "title": "Requires Phone Code",
+            "type": "boolean"
+          }
+        },
+        "title": "PhoneCodeSent",
+        "type": "object"
+      },
+      "PhoneStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "phone_start",
+            "title": "Intent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent"
+        ],
+        "title": "PhoneStartRequest",
+        "type": "object"
+      },
+      "PhoneVerifyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "format": "password",
+            "maxLength": 6,
+            "minLength": 6,
+            "title": "Code",
+            "type": "string",
+            "writeOnly": true
+          },
+          "intent": {
+            "const": "phone_verify",
+            "title": "Intent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent",
+          "code"
+        ],
+        "title": "PhoneVerifyRequest",
+        "type": "object"
+      },
       "PresenceOut": {
         "properties": {
           "agent_code": {
@@ -5503,6 +5606,124 @@
         "title": "SourceEventResponse",
         "type": "object"
       },
+      "SsoCallbackRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string",
+            "writeOnly": true
+          },
+          "intent": {
+            "const": "sso_callback",
+            "title": "Intent",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "google",
+              "apple"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "state": {
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 20,
+            "title": "State",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "intent",
+          "provider",
+          "code",
+          "state"
+        ],
+        "title": "SsoCallbackRequest",
+        "type": "object"
+      },
+      "SsoCancelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "sso_cancel",
+            "title": "Intent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent"
+        ],
+        "title": "SsoCancelRequest",
+        "type": "object"
+      },
+      "SsoFinishRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "format": "password",
+            "maxLength": 6,
+            "minLength": 6,
+            "title": "Code",
+            "type": "string",
+            "writeOnly": true
+          },
+          "intent": {
+            "const": "sso_totp",
+            "title": "Intent",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent",
+          "code"
+        ],
+        "title": "SsoFinishRequest",
+        "type": "object"
+      },
+      "SsoRedirect": {
+        "properties": {
+          "authorization_url": {
+            "title": "Authorization Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url"
+        ],
+        "title": "SsoRedirect",
+        "type": "object"
+      },
+      "SsoStartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "intent": {
+            "const": "sso_start",
+            "title": "Intent",
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "google",
+              "apple"
+            ],
+            "title": "Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent",
+          "provider"
+        ],
+        "title": "SsoStartRequest",
+        "type": "object"
+      },
       "StartDiscussion": {
         "properties": {
           "agenda": {
@@ -6680,12 +6901,39 @@
     },
     "/api/v1/auth/login": {
       "post": {
+        "description": "One origin-checked public endpoint; OIDC callbacks arrive through the web app.\n\nA provider redirect never calls this API directly. The SPA clears its URL\nand submits the code/state here with the same Origin as every other write.",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/LoginRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/LoginRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LoginOptionsRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SsoStartRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SsoCallbackRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SsoFinishRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SsoCancelRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PhoneStartRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PhoneVerifyRequest"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -6696,7 +6944,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionStatus"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionStatus"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LoginOptions"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SsoRedirect"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AuthenticatorRequired"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PhoneCodeSent"
+                    }
+                  ],
+                  "title": "Response Login Api V1 Auth Login Post"
                 }
               }
             },

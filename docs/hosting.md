@@ -65,6 +65,14 @@ The QR code holds the key to your login. Do not photograph it, share the screen,
 
 Each code works once and changes every 30 seconds. You stay signed in for up to 7 days, or until 24 hours pass without use. **Sign out** ends it at once.
 
+### Optional Google, Apple, and phone sign-in
+
+These methods replace the password step after provider setup; the Veytrix
+authenticator is still required. They stay hidden until the API has complete
+provider credentials and the exact owner allowlist. See
+[owner sign-in setup](owner-sign-in.md) for callback URLs, required variables,
+Apple subject enrollment, six-digit Twilio Verify setup, and verification steps.
+
 ## Check it
 
 1. Signed out, `https://<your domain>/api/v1/diagnostics` answers 401.

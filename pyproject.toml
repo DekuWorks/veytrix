@@ -14,7 +14,10 @@ dependencies = [
   "alembic>=1.14",
   # MAC-01 bot only. Pinned to a minor: its adapter hardens private client internals.
   "alpaca-py>=0.45,<0.46",
+  # Owner sign-in: Authlib validates OIDC; HTTPX2 also carries bounded Verify requests.
+  "authlib>=1.10.0,<1.11",
   "fastapi>=0.115",
+  "httpx2>=2.0,<3",
   "psycopg[binary]>=3.2",
   "pydantic>=2.10",
   "pydantic-settings>=2.6",

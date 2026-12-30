@@ -1049,6 +1049,52 @@ class LoginAttemptRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class OwnerSsoChallengeRow(Base):
+    """Five-minute browser-bound sign-in flow. Provider tokens are never stored."""
+
+    __tablename__ = "owner_sso_challenges"
+    __table_args__ = (
+        Index("ix_owner_sso_challenges_expires_at", "expires_at"),
+        CheckConstraint("provider IN ('google', 'apple', 'phone')", name="ck_owner_sso_provider"),
+        CheckConstraint(
+            "(stage = 'authorize' AND provider IN ('google', 'apple') "
+            "AND state_hash IS NOT NULL AND nonce IS NOT NULL "
+            "AND code_verifier IS NOT NULL AND subject IS NULL AND verification_sid IS NULL) OR "
+            "(stage IN ('sms', 'sms_check') AND provider = 'phone' AND state_hash IS NULL "
+            "AND nonce IS NULL AND code_verifier IS NULL AND subject IS NULL "
+            "AND verification_sid IS NOT NULL) OR "
+            "(stage = 'totp' AND state_hash IS NULL AND nonce IS NULL "
+            "AND code_verifier IS NULL AND subject IS NOT NULL AND verification_sid IS NULL)",
+            name="ck_owner_sso_challenges_stage",
+        ),
+        CheckConstraint("verification_attempts BETWEEN 0 AND 5", name="ck_owner_sso_attempts"),
+        {"schema": "private"},
+    )
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    stage: Mapped[str] = mapped_column(String(16), nullable=False)
+    state_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    nonce: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    code_verifier: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    subject: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    verification_sid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    verification_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    credential_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class OwnerSmsSendRow(Base):
+    """Send reservations survive cookie resets and failed provider calls."""
+
+    __tablename__ = "owner_sms_sends"
+    __table_args__ = (Index("ix_owner_sms_sends_created_at", "created_at"), {"schema": "private"})
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class SignalAuditRow(Base):
     """A webhook that was recorded and rejected. No broker call is stored here."""
 

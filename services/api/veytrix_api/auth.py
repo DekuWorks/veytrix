@@ -30,7 +30,7 @@ from veytrix_api.credentials import (
     verify_password,
 )
 from veytrix_api.middleware import HEALTH_ROUTE
-from veytrix_api.models import LoginAttemptRow, OwnerSessionRow
+from veytrix_api.models import LoginAttemptRow, OwnerSessionRow, OwnerSsoChallengeRow
 from veytrix_api.settings import Settings
 
 logger = logging.getLogger("veytrix")
@@ -61,18 +61,46 @@ class LoginThrottled(Exception):
     """Too many recent failures."""
 
 
+class SsoProofRefused(LoginRefused):
+    """The browser no longer has a live, verified provider identity proof."""
+
+
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def credential_fingerprint(settings: Settings) -> str:
-    """Changes when the password or authenticator secret changes, which ends old sessions."""
+    """Credential or SSO owner-policy changes end prior sessions and pending logins."""
 
-    return _digest(
-        settings.owner_password_hash.get_secret_value().strip()
-        + "\n"
-        + settings.owner_totp_secret.get_secret_value().strip()
-    )
+    values = [
+        settings.owner_password_hash.get_secret_value().strip(),
+        settings.owner_totp_secret.get_secret_value().strip(),
+    ]
+    google = [
+        settings.google_client_id.strip(),
+        settings.google_client_secret.get_secret_value().strip(),
+        settings.google_owner_email.strip().casefold(),
+        settings.google_owner_subject.strip(),
+    ]
+    # Preserve existing password sessions when optional SSO has never been configured.
+    if any(google):
+        values.extend(["google", settings.public_origin, *google])
+    apple = [
+        settings.apple_client_id.strip(),
+        settings.apple_client_secret.get_secret_value().strip(),
+        settings.apple_owner_subject.strip(),
+    ]
+    if any(apple):
+        values.extend(["apple", settings.public_origin, *apple])
+    phone = [
+        settings.twilio_account_sid.strip(),
+        settings.twilio_auth_token.get_secret_value().strip(),
+        settings.twilio_verify_service_sid.strip(),
+        settings.owner_phone_e164.get_secret_value().strip(),
+    ]
+    if any(phone):
+        values.extend(["phone", settings.public_origin, *phone])
+    return _digest("\n".join(values))
 
 
 def _failures(db: Session, since: datetime, client_hash: str | None = None) -> int:
@@ -97,6 +125,41 @@ def sign_in(
 ) -> str:
     """Check both factors, then store a session. Returns the cookie value."""
 
+    return _sign_in(
+        db, settings, password=password, sso_token=None, code=code, client=client, now=now
+    )
+
+
+def sign_in_sso(
+    db: Session,
+    settings: Settings,
+    *,
+    sso_token: str | None,
+    code: str,
+    client: str,
+    now: datetime | None = None,
+) -> str:
+    """A browser-bound, provider-verified database proof plus the existing authenticator.
+
+    No caller-supplied identity or verified flag is accepted. The proof is looked
+    up and consumed inside the same transaction as the session and TOTP replay check.
+    """
+
+    return _sign_in(
+        db, settings, password=None, sso_token=sso_token, code=code, client=client, now=now
+    )
+
+
+def _sign_in(
+    db: Session,
+    settings: Settings,
+    *,
+    password: str | None,
+    sso_token: str | None,
+    code: str,
+    client: str,
+    now: datetime | None,
+) -> str:
     moment = now or datetime.now(UTC)
     client_hash = _digest(client)
     # One attempt at a time, so parallel guesses cannot all pass the same count.
@@ -109,13 +172,29 @@ def sign_in(
         db.rollback()
         raise LoginThrottled
 
-    stored = parse_password_hash(settings.owner_password_hash.get_secret_value())
     secret = parse_totp_secret(settings.owner_totp_secret.get_secret_value())
-    password_ok = verify_password(password, stored)
+    proof = None
+    if password is not None:
+        stored = parse_password_hash(settings.owner_password_hash.get_secret_value())
+        first_factor_ok = verify_password(password, stored)
+    else:
+        if sso_token and len(sso_token) <= 128:
+            proof = db.scalar(
+                select(OwnerSsoChallengeRow)
+                .where(OwnerSsoChallengeRow.token_hash == _digest(sso_token))
+                .with_for_update()
+            )
+        first_factor_ok = bool(
+            proof is not None
+            and proof.stage == "totp"
+            and proof.subject
+            and proof.expires_at > moment
+            and hmac.compare_digest(proof.credential_fingerprint, credential_fingerprint(settings))
+        )
     step = matching_step(secret, code, moment.timestamp())
     last_step = db.scalar(select(func.max(LoginAttemptRow.totp_step)))
     code_ok = step is not None and (last_step is None or step > last_step)
-    succeeded = password_ok and code_ok
+    succeeded = first_factor_ok and code_ok
 
     db.execute(
         delete(LoginAttemptRow).where(LoginAttemptRow.created_at < moment - ATTEMPT_RETENTION)
@@ -131,8 +210,12 @@ def sign_in(
     )
     if not succeeded:
         db.commit()
+        if password is None and not first_factor_ok:
+            raise SsoProofRefused
         raise LoginRefused
 
+    if proof is not None:
+        db.delete(proof)
     token = secrets.token_urlsafe(32)
     db.execute(delete(OwnerSessionRow).where(OwnerSessionRow.expires_at < moment))
     db.add(
@@ -185,11 +268,15 @@ def _header(scope: dict, name: bytes) -> str | None:
 
 
 def session_token(scope: dict) -> str | None:
+    return cookie_token(scope, COOKIE_NAME)
+
+
+def cookie_token(scope: dict, name: str) -> str | None:
     raw = _header(scope, b"cookie")
     if raw is None:
         return None
     try:
-        morsel = SimpleCookie(raw).get(COOKIE_NAME)
+        morsel = SimpleCookie(raw).get(name)
     except CookieError:
         return None
     return morsel.value if morsel is not None else None
