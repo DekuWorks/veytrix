@@ -500,13 +500,32 @@ class PaperSizeJournalListResponse(BaseModel):
     entries: list[PaperSizeJournalEntry]
 
 
+class Mac01DaemonObservation(BaseModel):
+    """Stored paper-service evidence; readiness never authorizes this API to submit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    process: Literal["running", "absent", "stale", "unavailable"]
+    fresh: bool
+    checked_at: str | None
+    state: Literal["connected", "disconnected", "error", "not_configured"] | None
+    connected: bool
+    submission_enabled: bool
+    dry_run: bool | None
+    owner_paused: bool | None
+    strategy_paused: bool
+    next_run_at: str | None
+    block_reason: str | None
+
+
 class Mac01StatusResponse(BaseModel):
     strategy: Literal["mac-01"]
     strategy_version: str | None
     symbol: Literal["AAPL"]
     broker: Literal["alpaca_trading_api"]
     order_route: Literal["none"]
-    order_submitter: Literal["cli_runner_only"]
+    order_submitter: Literal["cli_runner_only", "paper_service"]
+    daemon: Mac01DaemonObservation
     config_valid: bool
     config_mode: Literal["paper", "live"] | None
     money: Literal["paper", "real", "unknown"]
@@ -1152,7 +1171,7 @@ class ReconciliationResponse(BaseModel):
 
 
 class Mac01ScheduleResponse(BaseModel):
-    """The published MAC-01 clock. This process does not start it or read a calendar."""
+    """Published clock and stored daemon evidence; this API never starts a run."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -1160,11 +1179,12 @@ class Mac01ScheduleResponse(BaseModel):
     timezone: Literal["America/New_York"]
     run_clock: Literal["09:35"]
     delay_after_open_minutes: Literal[5]
-    calendar: Literal["not_read"]
-    next_session: Literal["unknown"]
-    running: Literal[False]
-    process: Literal["absent"]
-    submit_flag: Literal[False]
+    calendar: Literal["not_read", "daemon_observed"]
+    next_session: str
+    running: bool
+    process: Literal["running", "absent", "stale", "unavailable"]
+    submit_flag: bool
+    daemon: Mac01DaemonObservation
     can_start: Literal[False]
     config_valid: bool
     config_mode: Literal["paper", "live"] | None
@@ -1174,7 +1194,7 @@ class Mac01ScheduleResponse(BaseModel):
     execution_permitted: Literal[False]
     order_submitted: Literal[False]
     order_route: Literal["absent"]
-    source: Literal["local_config"]
+    source: Literal["local_config", "hosted_paper_config", "daemon_status"]
     note: str = Field(min_length=1, max_length=400)
 
 

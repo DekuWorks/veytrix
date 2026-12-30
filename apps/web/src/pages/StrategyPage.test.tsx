@@ -255,6 +255,20 @@ describe("StrategyPage", () => {
     expect(screen.getByRole("button", { name: "Resume" })).toBeDisabled();
   });
 
+  it("uses daemon readiness rather than an unpaused flag to claim a running runner", async () => {
+    mockApi({ status: { ...status, order_submitter: "paper_service", config_submit_orders: true,
+      daemon: { process: "running", fresh: true, checked_at: new Date().toISOString(), state: "connected",
+        connected: true, submission_enabled: false, dry_run: true, owner_paused: false, strategy_paused: false,
+        next_run_at: "2027-01-04T14:35:00Z", block_reason: "dry_run" } } });
+    await renderPage();
+    expect(screen.getByText("Not paused")).toBeInTheDocument();
+    expect(screen.getByText("Running · fresh heartbeat")).toBeInTheDocument();
+    expect(screen.getAllByText("Dry run").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Ready for eligible signals")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pause" })).toHaveAccessibleDescription(/Strategy pause blocks MAC-01 buys and sells/);
+    expect(screen.getByText(/Protective exits continue only in the separate internal simulated account/)).toBeInTheDocument();
+  });
+
   it("does not invent a chart when none is stored", async () => {
     mockApi({
       chart: { ...chart, available: false, points: [], markers: [], note: "No runner pass has stored a chart yet." },

@@ -1266,10 +1266,36 @@
             "type": "boolean"
           },
           "model": {
-            "const": "not_configured",
             "default": "not_configured",
+            "enum": [
+              "not_configured",
+              "disconnected",
+              "connected"
+            ],
             "title": "Model",
             "type": "string"
+          },
+          "model_error_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Error Class"
+          },
+          "model_last_verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Last Verified At"
           },
           "note": {
             "title": "Note",
@@ -2035,6 +2061,125 @@
         "title": "Mac01ChartResponse",
         "type": "object"
       },
+      "Mac01DaemonObservation": {
+        "additionalProperties": false,
+        "description": "Stored paper-service evidence; readiness never authorizes this API to submit.",
+        "properties": {
+          "block_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block Reason"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dry Run"
+          },
+          "fresh": {
+            "title": "Fresh",
+            "type": "boolean"
+          },
+          "next_run_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Run At"
+          },
+          "owner_paused": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner Paused"
+          },
+          "process": {
+            "enum": [
+              "running",
+              "absent",
+              "stale",
+              "unavailable"
+            ],
+            "title": "Process",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "connected",
+                  "disconnected",
+                  "error",
+                  "not_configured"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "strategy_paused": {
+            "title": "Strategy Paused",
+            "type": "boolean"
+          },
+          "submission_enabled": {
+            "title": "Submission Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "process",
+          "fresh",
+          "checked_at",
+          "state",
+          "connected",
+          "submission_enabled",
+          "dry_run",
+          "owner_paused",
+          "strategy_paused",
+          "next_run_at",
+          "block_reason"
+        ],
+        "title": "Mac01DaemonObservation",
+        "type": "object"
+      },
       "Mac01OrderEntry": {
         "properties": {
           "broker_order_id": {
@@ -2302,7 +2447,7 @@
       },
       "Mac01ScheduleResponse": {
         "additionalProperties": false,
-        "description": "The published MAC-01 clock. This process does not start it or read a calendar.",
+        "description": "Published clock and stored daemon evidence; this API never starts a run.",
         "properties": {
           "alpaca_called": {
             "const": false,
@@ -2310,7 +2455,10 @@
             "type": "boolean"
           },
           "calendar": {
-            "const": "not_read",
+            "enum": [
+              "not_read",
+              "daemon_observed"
+            ],
             "title": "Calendar",
             "type": "string"
           },
@@ -2360,6 +2508,9 @@
             "title": "Config Valid",
             "type": "boolean"
           },
+          "daemon": {
+            "$ref": "#/components/schemas/Mac01DaemonObservation"
+          },
           "delay_after_open_minutes": {
             "const": 5,
             "title": "Delay After Open Minutes",
@@ -2371,7 +2522,6 @@
             "type": "boolean"
           },
           "next_session": {
-            "const": "unknown",
             "title": "Next Session",
             "type": "string"
           },
@@ -2392,7 +2542,12 @@
             "type": "boolean"
           },
           "process": {
-            "const": "absent",
+            "enum": [
+              "running",
+              "absent",
+              "stale",
+              "unavailable"
+            ],
             "title": "Process",
             "type": "string"
           },
@@ -2402,12 +2557,15 @@
             "type": "string"
           },
           "running": {
-            "const": false,
             "title": "Running",
             "type": "boolean"
           },
           "source": {
-            "const": "local_config",
+            "enum": [
+              "local_config",
+              "hosted_paper_config",
+              "daemon_status"
+            ],
             "title": "Source",
             "type": "string"
           },
@@ -2417,7 +2575,6 @@
             "type": "string"
           },
           "submit_flag": {
-            "const": false,
             "title": "Submit Flag",
             "type": "boolean"
           },
@@ -2437,6 +2594,7 @@
           "running",
           "process",
           "submit_flag",
+          "daemon",
           "can_start",
           "config_valid",
           "config_mode",
@@ -2626,6 +2784,9 @@
             "title": "Config Valid",
             "type": "boolean"
           },
+          "daemon": {
+            "$ref": "#/components/schemas/Mac01DaemonObservation"
+          },
           "disclaimer": {
             "title": "Disclaimer",
             "type": "string"
@@ -2741,7 +2902,10 @@
             "type": "string"
           },
           "order_submitter": {
-            "const": "cli_runner_only",
+            "enum": [
+              "cli_runner_only",
+              "paper_service"
+            ],
             "title": "Order Submitter",
             "type": "string"
           },
@@ -2778,6 +2942,7 @@
           "broker",
           "order_route",
           "order_submitter",
+          "daemon",
           "config_valid",
           "config_mode",
           "money",

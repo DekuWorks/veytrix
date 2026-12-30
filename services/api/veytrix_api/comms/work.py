@@ -8,6 +8,7 @@ or the swap CLI, and it cannot submit an order.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import uuid
 from datetime import UTC, datetime
@@ -90,6 +91,7 @@ def _paper_job(db: Session, code: str) -> dict | None:
         "heartbeat_at": _stamp(row.heartbeat_at),
         "last_success_at": _stamp(row.last_success_at),
         "next_run_at": _stamp(row.next_run_at),
+        "data_at": _stamp(row.data_at),
         "block_reason": reason if reason and _MACHINE_REASON.fullmatch(reason) else None,
         "latest_result_id": str(row.latest_result_id) if row.latest_result_id else None,
     }
@@ -245,6 +247,16 @@ def _digest(db: Session) -> str:
         parts.extend(
             fact.text for fact in fx.desk_only(facts) if fact.available and fact.key != "runs"
         )
+        paper_job = _paper_job(db, code)
+        if paper_job is not None:
+            # A completed review or changed blocker merits a new floor report.
+            # Heartbeat-only writes must not create ten new messages each cycle.
+            persisted_work = {
+                key: value
+                for key, value in paper_job.items()
+                if key not in {"heartbeat_at", "heartbeat_fresh"}
+            }
+            parts.append(json.dumps({"agent_code": code, **persisted_work}, sort_keys=True))
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:32]
 
 

@@ -18,8 +18,8 @@ type MessagePage = {
   next_after_seq: number;
 };
 
-export function getFlags(): Promise<Flags> {
-  return apiGet<Flags>(`${BASE}/flags`);
+export function getFlags(options?: { signal?: AbortSignal }): Promise<Flags> {
+  return apiGet<Flags>(`${BASE}/flags`, options);
 }
 
 export async function listConversations(query?: string, archived = false): Promise<Conversation[]> {

@@ -258,6 +258,9 @@ class PaperService:
             "symbol": "AAPL",
             "mode": "paper",
             "live_execution": False,
+            # The API reads this effective configuration without importing the
+            # runner. Account identifiers never enter the public health record.
+            "config": self.config.model_dump(mode="json", exclude={"expected_account_number"}),
             "submission_enabled": bool(
                 self.config.submit_orders
                 and not self.dry_run

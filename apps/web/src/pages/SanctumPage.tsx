@@ -330,12 +330,14 @@ export function SanctumPage() {
         connected?: boolean;
         speech_origin?: string;
         alpaca_paper?: string;
+        error_class?: string | null;
       }>("/api/v1/inference/language", { signal: controller.signal })
         .then((body) => {
           if (!acceptsResult()) return;
           setAlpaca(body.alpaca_paper === "connected" ? "connected" : body.alpaca_paper === "disconnected" ? "disconnected" : "unavailable");
           const connected = body.connected === true && body.claude === "connected";
-          setClaude(connected ? "connected" : body.claude === "disconnected" && body.connected === false ? "disconnected" : "unavailable");
+          setClaude(connected ? "connected" : body.claude === "disconnected" && body.connected === false
+            ? body.error_class === "verification_expired" ? "Not recently checked" : "disconnected" : "unavailable");
           setSpeechOrigin(body.speech_origin === "model_generated" && connected ? "model_generated"
             : body.speech_origin === "scripted" ? "scripted" : body.speech_origin === "tool_verified" ? "tool_verified"
             : body.speech_origin === "simulated" ? "simulated" : "unavailable");
@@ -442,6 +444,7 @@ export function SanctumPage() {
         name={who.name}
         role={who.role}
         status={`${selectedAgent?.display_name ?? "Registry row"}. Status ${selectedAgent?.status ?? "unread"}`}
+        modelFlags={comms.flags}
         floating={floating}
         following={following}
         onFollow={setFollowing}

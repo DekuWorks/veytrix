@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiGet, apiPost, errorDetail } from "../api/client";
 import type {
   Mac01ChartResponse,
@@ -10,6 +10,7 @@ import type {
 import { RUNNER_NOTICE, WHERE } from "../content";
 import { KpiCard } from "../components/KpiCard";
 import { StrategyChart } from "../components/StrategyChart";
+import { isPaperDaemon, PaperRunnerStatus } from "../components/PaperRunnerStatus";
 
 const BASE = "/api/v1/strategies/mac-01";
 const REFRESH_MS = 30_000;
@@ -57,31 +58,61 @@ export function StrategyPage() {
   const [confirmKill, setConfirmKill] = useState(false);
   const [pending, setPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const mounted = useRef(false);
+  const generation = useRef(0);
+  const controller = useRef<AbortController | null>(null);
 
   useEffect(() => {
     document.title = "Strategy · Veytrix";
   }, []);
 
   const load = useCallback(async () => {
+    if (!mounted.current) return;
+    controller.current?.abort();
+    const active = new AbortController();
+    controller.current = active;
+    const ticket = ++generation.current;
+    let deadline = 0;
     try {
-      const [status, signals, orders, performance, chart] = await Promise.all([
-        apiGet<Mac01StatusResponse>(`${BASE}/status`),
-        apiGet<Mac01SignalListResponse>(`${BASE}/signals`),
-        apiGet<Mac01OrderListResponse>(`${BASE}/orders`),
-        apiGet<Mac01PerformanceResponse>(`${BASE}/performance`),
-        apiGet<Mac01ChartResponse>(`${BASE}/chart`),
-      ]);
+      const timeout = new Promise<never>((_resolve, reject) => {
+        deadline = window.setTimeout(() => { active.abort(); reject(new Error("status timeout")); }, 10_000);
+      });
+      const [status, signals, orders, performance, chart] = await Promise.race([Promise.all([
+        apiGet<Mac01StatusResponse>(`${BASE}/status`, { signal: active.signal }),
+        apiGet<Mac01SignalListResponse>(`${BASE}/signals`, { signal: active.signal }),
+        apiGet<Mac01OrderListResponse>(`${BASE}/orders`, { signal: active.signal }),
+        apiGet<Mac01PerformanceResponse>(`${BASE}/performance`, { signal: active.signal }),
+        apiGet<Mac01ChartResponse>(`${BASE}/chart`, { signal: active.signal }),
+      ]), timeout]);
+      if (!mounted.current || ticket !== generation.current || active.signal.aborted) return;
+      if (!status || status.order_route !== "none" || (status.daemon !== undefined && !isPaperDaemon(status.daemon))) {
+        throw new Error("invalid runner status");
+      }
       setState({ status: "ready", data: { status, signals, orders, performance, chart } });
     } catch (error) {
+      if (!mounted.current || ticket !== generation.current) return;
       const detail = error instanceof ApiError ? errorDetail(error.body) : null;
       setState({ status: "unavailable", detail: detail ?? "The MAC-01 API is not reachable." });
+    } finally {
+      window.clearTimeout(deadline);
     }
   }, []);
 
   useEffect(() => {
+    mounted.current = true;
     void load();
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(timer);
+    const refreshVisible = () => { if (document.visibilityState !== "hidden") void load(); };
+    const timer = window.setInterval(refreshVisible, REFRESH_MS);
+    window.addEventListener("focus", refreshVisible);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      mounted.current = false;
+      generation.current += 1;
+      controller.current?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
   }, [load]);
 
   async function control(action: "pause" | "resume" | "kill-switch") {
@@ -93,7 +124,8 @@ export function StrategyPage() {
       await load();
     } catch (error) {
       const detail = error instanceof ApiError ? errorDetail(error.body) : null;
-      setActionError(detail ?? "The control request failed. Nothing changed.");
+      setActionError(detail ?? "The control result could not be confirmed. Check the refreshed status before trying again.");
+      await load();
     } finally {
       setPending(false);
     }
@@ -182,7 +214,7 @@ function StrategyBody({
           />
           <KpiCard
             label="Controls"
-            value={status.kill_switch ? "Kill switch on" : status.paused ? "Paused" : "Running"}
+            value={status.kill_switch ? "Kill switch on" : status.paused ? "Paused" : "Not paused"}
             detail={`Paused ${yesNo(status.paused)}. Config kill switch ${yesNo(status.config_kill_switch)}.`}
           />
           <KpiCard
@@ -199,6 +231,8 @@ function StrategyBody({
         </ul>
       </section>
 
+      <PaperRunnerStatus daemon={status.daemon} />
+
       <section aria-labelledby="controls" className="space-y-3">
         <h2 id="controls" className="vx-section-title">
           Controls
@@ -208,6 +242,7 @@ function StrategyBody({
             type="button"
             className="vx-btn"
             disabled={pending || status.paused}
+            aria-describedby="mac01-pause-help"
             onClick={onPause}
           >
             Pause
@@ -216,6 +251,7 @@ function StrategyBody({
             type="button"
             className="vx-btn"
             disabled={pending || !status.paused}
+            aria-describedby="mac01-pause-help"
             onClick={onResume}
           >
             Resume
@@ -250,6 +286,10 @@ function StrategyBody({
             </>
           )}
         </div>
+        <p id="mac01-pause-help" className="text-sm text-muted">
+          Strategy pause blocks MAC-01 buys and sells. Shared paper pause can also block this runner.
+          Protective exits continue only in the separate internal simulated account.
+        </p>
         <p className="text-sm text-muted">
           Releasing the kill switch needs the command line {WHERE}. These controls do not cancel an
           order that is already at Alpaca.

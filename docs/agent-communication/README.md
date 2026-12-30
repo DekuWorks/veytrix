@@ -4,7 +4,7 @@ How the user talks to the ten Sanctum desks, and how desks talk to each other. P
 
 ## What is real and what is labelled
 
-No language model is configured, so no message is `model_generated`. Every message carries an origin, shown in the UI:
+The server can use the configured Claude provider within the shared request allowance. A key's presence does not establish connectivity: persisted successful provider evidence must match the current key. Every message carries an origin, shown in the UI:
 
 | Origin | Meaning | Used for |
 | --- | --- | --- |
@@ -12,9 +12,11 @@ No language model is configured, so no message is `model_generated`. Every messa
 | `tool_verified` | Composed only from a read of local records, each cited. | Direct and group replies, closing summaries, minutes. |
 | `scripted` | Fixed text. | Glossary entries, notices, "I'm not sure what you mean", pointers to another desk. |
 | `simulated` | A fixed rule over the desk's own records. Not independent reasoning. | Discussion turns, recommendations, proposed tasks. |
-| `model_generated` | A model wrote it. | Never written in this build. |
+| `model_generated` | A successful provider request produced the language, with provider metadata recorded. | Bounded desk replies and worker summaries; no order authority. |
 
 A desk that cannot read something says so. A failed read becomes an `unavailable` fact, not a guess.
+
+`GET /api/v1/inference/language` reports the current credential's persisted verification and remaining estimated allowance without calling the provider. `/comms/flags.model` reports that observed state. User-visible replies and activity remain available through stored-message polling even when the optional Supabase transport is absent.
 
 ## Architecture
 
@@ -63,7 +65,9 @@ Database constraints reject a human message with a non-human origin, an agent se
 
 ## API (all under `/api/v1/comms`)
 
-`GET flags`, `GET roster`, `GET|POST conversations`, `GET|PATCH conversations/{id}`, `GET conversations/{id}/messages?after_seq&limit`, `POST conversations/{id}/messages`, `POST conversations/{id}/read`, `POST conversations/{id}/moderate`, `POST discussions`, `POST triggers` (flag `autonomous_discussions`, off), `GET feed`.
+`GET flags`, `GET roster`, `GET presence`, `GET|POST conversations`, `GET|PATCH conversations/{id}`, `GET conversations/{id}/messages?after_seq&limit`, `POST conversations/{id}/messages`, `POST conversations/{id}/messages/stream`, `POST conversations/{id}/read`, `POST conversations/{id}/moderate`, `POST discussions`, `POST triggers` (flag `autonomous_discussions`, off), `GET tasks`, `POST floor`, `GET feed`.
+
+Streaming requests include a `client_message_id`. A successful `done` event identifies the persisted human message and replies; retrying that same ID returns the original messages. Worker tasks retain their evidence message IDs, and coordinated research summaries cite the stored replies. See [the activation check](../paper-operations.md#owner-communication-check-before-paper-submission) for the deployed owner/API/worker verification sequence.
 
 No path contains `order`, `trade`, or `execute`. A test fails if one is added.
 
@@ -87,18 +91,10 @@ Unset URL or key: nothing is sent and the UI says "Supabase Realtime is not conf
 
 ## Running it
 
-The API on port 8000 loads code at start. To get these routes, restart it from this worktree and apply the migration:
+The hosted API loads the routes at process startup; Railway's API predeploy step applies migrations. The research worker processes queued communication tasks and scheduled desk work independently of an open browser. Only the web proxy is public, and every communication route requires the existing owner session and same-origin writes.
 
-```bash
-cd /Users/marcusbrown/Developer/veytrix-sanctum-preview
-export PYTHONPATH=services/api:services/market-data:services/risk:services/quant:services/ai-research
-export VEYTRIX_ENV=local DATABASE_URL=postgresql+psycopg://veytrix:local-dev-only@127.0.0.1:5433/veytrix
-/Users/marcusbrown/Developer/veytrix/.venv/bin/alembic -c services/api/alembic.ini upgrade head
-/Users/marcusbrown/Developer/veytrix/.venv/bin/uvicorn veytrix_api.main:app --host 127.0.0.1 --port 8000
-```
-
-Until then the sky view says "Conversation API unavailable" and avatars stay silent.
+For local development, follow the repository setup instructions with a local Postgres instance. Do not run a migration manually against the hosted database.
 
 ## Rollback
 
-`alembic downgrade 0010_futures_desk` drops the six tables. Revert the branch to restore the old bubbles. Turn a feature off with its flag.
+Turn the affected feature off with its flag or redeploy a compatible previous application revision. Preserve conversations, append-only messages, task evidence, and the paper ledger. Dropping communication tables is not a routine rollback.

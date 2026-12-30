@@ -51,6 +51,7 @@ from veytrix_api.comms.envelope import (
 )
 from veytrix_api.comms.realtime import Notifier
 from veytrix_api.db import get_db
+from veytrix_api.language_status import language_state
 from veytrix_api.logging_config import correlation_id_var
 from veytrix_api.models import AgentPresenceRow, ConversationRow, MessageRow, ResearchTaskRow
 from veytrix_api.ratelimit import ProcessLocalRateLimiter
@@ -62,9 +63,9 @@ STORE_DOWN = (
     "Conversation store is unavailable. The database is down or its tables are out of date."
 )
 FLAG_NOTE = (
-    "Language is English (en). No language model is configured. Replies are verified from "
-    "local records and labelled. live_execution is fixed off and cannot be enabled by a "
-    "setting or a message."
+    "Language is English (en). Model connection reflects recent verified provider results. "
+    "Replies are labelled by their origin. live_execution is fixed off and cannot be "
+    "enabled by a setting or a message."
 )
 ALL_HANDS = "All desks"
 AUTO_COOLDOWN = timedelta(minutes=15)
@@ -186,11 +187,22 @@ def _announce(request: Request, db: Session, rows: list[MessageRow], correlation
 
 
 @router.get("/flags", response_model=FlagsResponse)
-def flags(request: Request) -> FlagsResponse:
+@store_errors
+def flags(request: Request, db: Session = Depends(get_db)) -> FlagsResponse:
     settings = _settings(request)
+    language = language_state(db)
     return FlagsResponse(
         flags=_flags(settings),
         realtime=_notifier(request).status(),
+        model=(
+            "connected"
+            if language["connected"]
+            else "disconnected"
+            if language["credential_present"]
+            else "not_configured"
+        ),
+        model_error_class=language["error_class"],
+        model_last_verified_at=language["last_verified_at"],
         note=FLAG_NOTE,  # type: ignore[arg-type]
     )
 
@@ -576,16 +588,19 @@ def list_tasks(
 
 @router.get("/presence", response_model=PresenceResponse)
 @store_errors
-def worker_presence(db: Session = Depends(get_db)) -> PresenceResponse:
+def worker_presence(request: Request, db: Session = Depends(get_db)) -> PresenceResponse:
     """Online only when a worker heartbeat is fresh. A chat state is not a heartbeat."""
 
     from veytrix_api.worker import fresh
 
     rows = {row.agent_code: row for row in db.scalars(select(AgentPresenceRow))}
+    freshness_seconds = 120 if _settings(request).paper_desks_enabled else 30
     agents: list[PresenceOut] = []
     for code in roster.CODES:
         row = rows.get(code)
-        is_fresh = bool(row and fresh(row.heartbeat_at, row.worker_id))
+        is_fresh = bool(
+            row and fresh(row.heartbeat_at, row.worker_id, max_age_seconds=freshness_seconds)
+        )
         lifecycle = row.lifecycle if row is not None and is_fresh else "offline"
         agents.append(
             PresenceOut(

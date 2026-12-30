@@ -12,6 +12,7 @@ import {
 } from "../../comms/api";
 import type { CommsState } from "../../comms/useComms";
 import type { CommsMessage, Conversation, SendResult } from "../../comms/types";
+import { ModelReadiness } from "../../comms/ModelReadiness";
 import { ChatThread, formatTime } from "./ChatThread";
 import "./comms.css";
 
@@ -193,6 +194,7 @@ export function ConversationMonitor({ comms, onFollowAgent }: Props) {
               ? "Realtime updates connected."
               : "Checking for updates while realtime reconnects."}
         </p>
+        <ModelReadiness flags={comms.flags} />
         <label className="sr-only" htmlFor="cx-search">
           Search conversations
         </label>
@@ -240,7 +242,7 @@ export function ConversationMonitor({ comms, onFollowAgent }: Props) {
             </button>
           </div>
           <p className="sx-note">
-            Discussions use simulated rounds. They cannot place orders or transfer funds.
+            Each reply identifies its source. Discussions cannot place orders or transfer funds.
           </p>
         </form>
         {error ? (

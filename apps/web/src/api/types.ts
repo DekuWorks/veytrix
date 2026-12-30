@@ -174,13 +174,27 @@ export type PaperSizeJournalListResponse = {
   entries: PaperSizeJournalEntry[];
 };
 
+export type Mac01Daemon = {
+  process: "running" | "absent" | "stale" | "unavailable";
+  fresh: boolean;
+  checked_at: string | null;
+  state: "connected" | "disconnected" | "error" | "not_configured" | null;
+  connected: boolean;
+  submission_enabled: boolean;
+  dry_run: boolean | null;
+  owner_paused: boolean | null;
+  strategy_paused: boolean;
+  next_run_at: string | null;
+  block_reason: string | null;
+};
+
 export type Mac01StatusResponse = {
   strategy: "mac-01";
   strategy_version: string | null;
   symbol: "AAPL";
   broker: "alpaca_trading_api";
   order_route: "none";
-  order_submitter: "cli_runner_only";
+  order_submitter: "cli_runner_only" | "paper_service";
   config_valid: boolean;
   config_mode: "paper" | "live" | null;
   money: "paper" | "real" | "unknown";
@@ -199,6 +213,7 @@ export type Mac01StatusResponse = {
   last_run_message: string | null;
   last_session_date: string | null;
   disclaimer: string;
+  daemon?: Mac01Daemon;
 };
 
 export type Mac01Signal = {
@@ -529,11 +544,11 @@ export type Mac01ScheduleResponse = {
   timezone: "America/New_York";
   run_clock: "09:35";
   delay_after_open_minutes: 5;
-  calendar: "not_read";
-  next_session: "unknown";
-  running: false;
-  process: "absent";
-  submit_flag: false;
+  calendar: "not_read" | "daemon_observed";
+  next_session: string;
+  running: boolean;
+  process: Mac01Daemon["process"];
+  submit_flag: boolean;
   can_start: false;
   config_valid: boolean;
   config_mode: "paper" | "live" | null;
@@ -543,8 +558,9 @@ export type Mac01ScheduleResponse = {
   execution_permitted: false;
   order_submitted: false;
   order_route: "absent";
-  source: "local_config";
+  source: "local_config" | "hosted_paper_config" | "daemon_status";
   note: string;
+  daemon?: Mac01Daemon;
 };
 
 export type SubmissionConditionName =

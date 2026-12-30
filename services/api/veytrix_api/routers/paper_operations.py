@@ -113,9 +113,10 @@ def control(body: PaperControl, db: Session = Depends(get_db)) -> dict:
             db,
             "SUPERVISOR-01",
             "owner_control",
-            "New simulated entries paused; protective exits continue."
+            "Internal entries and all MAC-01 submissions paused; "
+            "only internal-book protective exits continue."
             if body.paused
-            else "New simulated entries resumed; normal risk checks apply.",
+            else "Owner pause released; each paper system retains its readiness and risk checks.",
             now,
             f"control:{now.isoformat()}",
             {"paused": body.paused},

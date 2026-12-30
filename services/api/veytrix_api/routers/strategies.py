@@ -7,20 +7,28 @@ submission needs the runner's live gate.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Literal
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from veytrix_api.db import get_db
-from veytrix_api.models import Mac01OrderRow, Mac01SignalRow, Mac01StateRow
+from veytrix_api.models import (
+    Mac01OrderRow,
+    Mac01SignalRow,
+    Mac01StateRow,
+    PaperAccountRow,
+    PaperBrokerStatusRow,
+)
 from veytrix_api.schemas import (
     Mac01ChartMarker,
     Mac01ChartPoint,
     Mac01ChartResponse,
+    Mac01DaemonObservation,
     Mac01OrderEntry,
     Mac01OrderListResponse,
     Mac01PerformanceResponse,
@@ -30,7 +38,7 @@ from veytrix_api.schemas import (
     Mac01StatusResponse,
 )
 from veytrix_quant.mac01 import DISCLAIMER
-from veytrix_quant.mac01.config import Mac01Config, UnsafeConfiguration, load_config
+from veytrix_quant.mac01.config import REPO_ROOT, Mac01Config, UnsafeConfiguration, load_config
 from veytrix_quant.mac01.strategy import crossover_markers, rolling_sma
 
 router = APIRouter(prefix="/strategies/mac-01", tags=["strategies"])
@@ -38,6 +46,8 @@ LEDGER_UNAVAILABLE = "MAC-01 ledger is unavailable."
 SIGNAL_LIMIT = 100
 ORDER_LIMIT = 100
 DISPLAY = Decimal("0.0001")
+DAEMON_FRESHNESS = timedelta(seconds=120)
+NEW_YORK = ZoneInfo("America/New_York")
 
 
 def _timestamp(value: datetime | None) -> str | None:
@@ -63,19 +73,169 @@ def _state(db: Session) -> Mac01StateRow:
     return row
 
 
-def _config() -> Mac01Config | None:
+def _config(*, hosted: bool = False) -> Mac01Config | None:
     try:
+        if hosted:
+            return load_config(REPO_ROOT / "config" / "mac-01-paper-hosted.yaml")
         return load_config()
     except UnsafeConfiguration:
         return None
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _parse_timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed.astimezone(UTC) if parsed.tzinfo is not None else None
+
+
+def _observed_config(details: dict) -> Mac01Config | None:
+    raw = details.get("config")
+    if not isinstance(raw, dict):
+        return None
+    try:
+        config = Mac01Config.model_validate(raw)
+    except (ValueError, UnsafeConfiguration):
+        return None
+    # A status record cannot expand the paper service's fixed execution scope.
+    if (
+        config.mode != "paper"
+        or config.live_enabled
+        or config.fast_period != 20
+        or config.slow_period != 50
+        or config.daily_loss_cutoff_usd > Decimal(20)
+        or config.data_feed != "iex"
+        or config.expected_account_number
+    ):
+        return None
+    return config
+
+
+def _unobserved(process: Literal["absent", "unavailable"]) -> Mac01DaemonObservation:
+    return Mac01DaemonObservation(
+        process=process,
+        fresh=False,
+        checked_at=None,
+        state=None,
+        connected=False,
+        submission_enabled=False,
+        dry_run=None,
+        owner_paused=None,
+        strategy_paused=False,
+        next_run_at=None,
+        block_reason="not_observed" if process == "absent" else "status_unavailable",
+    )
+
+
+def _daemon(db: Session) -> tuple[Mac01DaemonObservation, Mac01Config | None]:
+    try:
+        # Missing tables during rollout must not invalidate an otherwise readable
+        # MAC-01 ledger. A savepoint keeps a failed observation read isolated.
+        with db.begin_nested():
+            row = db.get(PaperBrokerStatusRow, "alpaca-paper")
+            if row is None:
+                return _unobserved("absent"), None
+            owner = db.get(PaperAccountRow, "paper-v1")
+            strategy = db.get(Mac01StateRow, 1)
+    except Exception:
+        return _unobserved("unavailable"), None
+
+    details = row.details if isinstance(row.details, dict) else {}
+    recognized = (
+        details.get("strategy_id") == "MAC-01"
+        and details.get("strategy_version") == "mac-01.3"
+        and details.get("symbol") == "AAPL"
+        and details.get("mode") == "paper"
+        and details.get("live_execution") is False
+    )
+    checked = row.checked_at
+    if checked.tzinfo is None:
+        checked = checked.replace(tzinfo=UTC)
+    fresh = recognized and timedelta(0) <= _now() - checked <= DAEMON_FRESHNESS
+    process = "running" if fresh else "stale" if recognized else "unavailable"
+    state = (
+        row.state if row.state in {"connected", "disconnected", "error", "not_configured"} else None
+    )
+    connected = bool(
+        fresh
+        and state == "connected"
+        and row.account_status == "ACTIVE"
+        and row.trading_blocked is False
+    )
+    config = _observed_config(details) if recognized else None
+    dry_run = details.get("dry_run") if type(details.get("dry_run")) is bool else None
+    if config is not None and not config.submit_orders:
+        dry_run = True
+    owner_paused = bool(owner.paused) if owner is not None else None
+    strategy_paused = bool(
+        (strategy is not None and (strategy.paused or strategy.kill_switch))
+        or (config is not None and config.kill_switch)
+    )
+    next_run = _parse_timestamp(details.get("next_run_at")) if recognized else None
+    if not recognized:
+        reason = "invalid_status"
+    elif not fresh:
+        reason = "stale_status"
+    elif config is None:
+        reason = "unverified_config"
+    elif owner_paused is None:
+        reason = "owner_control_unavailable"
+    elif owner_paused:
+        reason = "owner_paused"
+    elif strategy_paused:
+        reason = "strategy_paused"
+    elif dry_run is True:
+        reason = "dry_run"
+    elif state == "not_configured":
+        reason = "not_configured"
+    elif row.error_class == "calendar_unavailable":
+        reason = "calendar_unavailable"
+    elif state == "error":
+        reason = "daemon_error"
+    elif not connected:
+        reason = "account_unavailable"
+    elif row.error_class:
+        reason = "daemon_error"
+    elif next_run is None:
+        reason = "calendar_unavailable"
+    elif (
+        dry_run is not False
+        or details.get("submission_enabled") is not True
+        or details.get("owner_paused") is not False
+        or details.get("strategy_paused") is not False
+    ):
+        reason = "awaiting_daemon_check"
+    else:
+        reason = None
+    return Mac01DaemonObservation(
+        process=process,
+        fresh=fresh,
+        checked_at=_timestamp(checked),
+        state=state,
+        connected=connected,
+        submission_enabled=reason is None,
+        dry_run=dry_run,
+        owner_paused=owner_paused,
+        strategy_paused=strategy_paused,
+        next_run_at=_timestamp(next_run),
+        block_reason=reason,
+    ), config
 
 
 def _mode(value: str | None) -> Literal["paper", "live"] | None:
     return value if value in ("paper", "live") else None  # type: ignore[return-value]
 
 
-def _status(row: Mac01StateRow) -> Mac01StatusResponse:
-    config = _config()
+def _status(db: Session, row: Mac01StateRow, *, hosted: bool) -> Mac01StatusResponse:
+    daemon, observed_config = _daemon(db)
+    config = observed_config or _config(hosted=hosted)
     money: Literal["paper", "real", "unknown"] = "unknown"
     if config is not None:
         money = "real" if config.mode == "live" else "paper"
@@ -85,7 +245,10 @@ def _status(row: Mac01StateRow) -> Mac01StatusResponse:
         symbol="AAPL",
         broker="alpaca_trading_api",
         order_route="none",
-        order_submitter="cli_runner_only",
+        order_submitter="paper_service"
+        if daemon.process in {"running", "stale"}
+        else "cli_runner_only",
+        daemon=daemon,
         config_valid=config is not None,
         config_mode=config.mode if config else None,
         money=money,
@@ -108,31 +271,38 @@ def _status(row: Mac01StateRow) -> Mac01StatusResponse:
 
 
 @router.get("/status", response_model=Mac01StatusResponse)
-def status(db: Session = Depends(get_db)) -> Mac01StatusResponse:
-    return _status(_state(db))
+def status(request: Request, db: Session = Depends(get_db)) -> Mac01StatusResponse:
+    return _status(db, _state(db), hosted=request.app.state.settings.hosted)
 
 
 SCHEDULE_NOTE = (
-    "The API does not start the scheduler and does not read the Alpaca calendar. "
-    "A run still needs the CLI. Not investment advice."
+    "The API does not start the scheduler or call Alpaca. Daemon readiness is stored evidence; "
+    "each run still checks the market window, crossover and risk limits. Startup or resume can "
+    "evaluate before the next scheduled run. Not investment advice."
 )
 
 
 @router.get("/schedule", response_model=Mac01ScheduleResponse)
-def schedule_status() -> Mac01ScheduleResponse:
+def schedule_status(request: Request, db: Session = Depends(get_db)) -> Mac01ScheduleResponse:
     """Published 09:35 New York clock. This route cannot start a run or pass --submit."""
 
-    config = _config()
+    hosted = request.app.state.settings.hosted
+    daemon, observed_config = _daemon(db)
+    config = observed_config or _config(hosted=hosted)
+    next_run = _parse_timestamp(daemon.next_run_at)
     return Mac01ScheduleResponse(
         strategy="mac-01",
         timezone="America/New_York",
         run_clock="09:35",
         delay_after_open_minutes=5,
-        calendar="not_read",
-        next_session="unknown",
-        running=False,
-        process="absent",
-        submit_flag=False,
+        calendar="daemon_observed" if next_run is not None else "not_read",
+        next_session=next_run.astimezone(NEW_YORK).date().isoformat()
+        if next_run is not None
+        else "unknown",
+        running=daemon.fresh,
+        process=daemon.process,
+        submit_flag=bool(daemon.fresh and observed_config is not None and daemon.dry_run is False),
+        daemon=daemon,
         can_start=False,
         config_valid=config is not None,
         config_mode=config.mode if config else None,
@@ -142,12 +312,16 @@ def schedule_status() -> Mac01ScheduleResponse:
         execution_permitted=False,
         order_submitted=False,
         order_route="absent",
-        source="local_config",
+        source="daemon_status"
+        if observed_config is not None
+        else "hosted_paper_config"
+        if hosted
+        else "local_config",
         note=SCHEDULE_NOTE,
     )
 
 
-def _set_flags(db: Session, **flags: bool) -> Mac01StatusResponse:
+def _set_flags(db: Session, *, hosted: bool, **flags: bool) -> Mac01StatusResponse:
     row = _state(db)
     for name, value in flags.items():
         setattr(row, name, value)
@@ -157,24 +331,24 @@ def _set_flags(db: Session, **flags: bool) -> Mac01StatusResponse:
     except Exception as exc:
         db.rollback()
         raise HTTPException(status_code=503, detail=LEDGER_UNAVAILABLE) from exc
-    return _status(row)
+    return _status(db, row, hosted=hosted)
 
 
 @router.post("/pause", response_model=Mac01StatusResponse)
-def pause(db: Session = Depends(get_db)) -> Mac01StatusResponse:
-    return _set_flags(db, paused=True)
+def pause(request: Request, db: Session = Depends(get_db)) -> Mac01StatusResponse:
+    return _set_flags(db, hosted=request.app.state.settings.hosted, paused=True)
 
 
 @router.post("/resume", response_model=Mac01StatusResponse)
-def resume(db: Session = Depends(get_db)) -> Mac01StatusResponse:
-    return _set_flags(db, paused=False)
+def resume(request: Request, db: Session = Depends(get_db)) -> Mac01StatusResponse:
+    return _set_flags(db, hosted=request.app.state.settings.hosted, paused=False)
 
 
 @router.post("/kill-switch", response_model=Mac01StatusResponse)
-def engage_kill_switch(db: Session = Depends(get_db)) -> Mac01StatusResponse:
+def engage_kill_switch(request: Request, db: Session = Depends(get_db)) -> Mac01StatusResponse:
     """Engage only. Releasing the kill switch needs the MAC-01 CLI."""
 
-    return _set_flags(db, kill_switch=True)
+    return _set_flags(db, hosted=request.app.state.settings.hosted, kill_switch=True)
 
 
 @router.get("/signals", response_model=Mac01SignalListResponse)
