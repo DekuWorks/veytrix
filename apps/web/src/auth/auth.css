@@ -1,0 +1,17 @@
+.auth-page { display: grid; min-height: 100vh; min-height: 100svh; place-items: center; padding: 2rem 1rem; }
+.auth-card { display: grid; gap: 1.25rem; width: 100%; max-width: 28rem; min-width: 0; }
+.auth-form, .auth-alternatives { display: grid; gap: 1rem; min-width: 0; }
+.auth-field-group { display: grid; gap: .4rem; min-width: 0; font-size: .875rem; }
+.auth-field-group .vx-field { min-height: 48px; min-width: 0; width: 100%; font-size: 1rem; }
+.auth-password { position: relative; min-width: 0; }
+.auth-password input { padding-right: 4.25rem; }
+.auth-reveal { position: absolute; top: 2px; right: 2px; bottom: 2px; min-width: 60px; min-height: 44px; border-radius: .4rem; color: inherit; font-size: .875rem; }
+.auth-reveal:hover { background: rgb(255 255 255 / 6%); }
+.auth-reveal:focus-visible { outline: 2px solid #67e8f9; outline-offset: 2px; }
+.auth-help, .auth-footnote { color: #a8b7cc; font-size: .8125rem; line-height: 1.55; overflow-wrap: anywhere; }
+.auth-footnote { border-top: 1px solid rgb(148 163 184 / 18%); padding-top: 1rem; }
+.auth-submit, .auth-provider { min-height: 48px; width: 100%; white-space: normal; }
+.auth-provider { background: rgb(255 255 255 / 4%); }
+.auth-divider { color: #a8b7cc; text-align: center; font-size: .8125rem; }
+.auth-step { border-left: 3px solid #67e8f9; padding: .25rem .75rem; font-size: .875rem; }
+@media (max-width: 380px) { .auth-page { padding: 1rem .75rem; } .auth-card { padding: 1rem; } }

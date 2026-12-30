@@ -139,6 +139,52 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("VEYTRIX_TRUSTED_PROXY", "trusted_proxy"),
     )
+    # Optional Google OIDC. A complete owner allowlist is required before it is offered.
+    # The existing password and authenticator remain available when these are unset.
+    google_client_id: str = Field(
+        default="",
+        validation_alias=AliasChoices("VEYTRIX_GOOGLE_CLIENT_ID", "google_client_id"),
+    )
+    google_client_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("VEYTRIX_GOOGLE_CLIENT_SECRET", "google_client_secret"),
+    )
+    google_owner_email: str = Field(
+        default="",
+        validation_alias=AliasChoices("VEYTRIX_GOOGLE_OWNER_EMAIL", "google_owner_email"),
+    )
+    google_owner_subject: str = Field(
+        default="",
+        validation_alias=AliasChoices("VEYTRIX_GOOGLE_OWNER_SUBJECT", "google_owner_subject"),
+    )
+    apple_client_id: str = Field(
+        default="",
+        validation_alias=AliasChoices("VEYTRIX_APPLE_CLIENT_ID", "apple_client_id"),
+    )
+    apple_client_secret: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("VEYTRIX_APPLE_CLIENT_SECRET", "apple_client_secret"),
+    )
+    apple_owner_subject: str = Field(
+        default="",
+        validation_alias=AliasChoices("VEYTRIX_APPLE_OWNER_SUBJECT", "apple_owner_subject"),
+    )
+    twilio_account_sid: str = Field(
+        default="",
+        validation_alias=AliasChoices("TWILIO_ACCOUNT_SID", "twilio_account_sid"),
+    )
+    twilio_auth_token: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("TWILIO_AUTH_TOKEN", "twilio_auth_token"),
+    )
+    twilio_verify_service_sid: str = Field(
+        default="",
+        validation_alias=AliasChoices("TWILIO_VERIFY_SERVICE_SID", "twilio_verify_service_sid"),
+    )
+    owner_phone_e164: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias=AliasChoices("VEYTRIX_OWNER_PHONE_E164", "owner_phone_e164"),
+    )
 
     @field_validator("database_url")
     @classmethod

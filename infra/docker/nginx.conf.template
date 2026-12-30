@@ -9,6 +9,13 @@ map $http_x_real_ip $caller_ip {
   ""      $remote_addr;
 }
 
+map $request_uri $callback_cache_control {
+  default "";
+  ~^/auth/callback/(google|apple)([?]|$) "no-store";
+  ~^/auth/setup/apple([?]|$) "no-store";
+  ~^/apple-owner-setup[.]html([?]|$) "no-store";
+}
+
 server {
   listen ${PORT};
   listen [::]:${PORT};
@@ -23,12 +30,33 @@ server {
   add_header Strict-Transport-Security "max-age=31536000" always;
   add_header X-Content-Type-Options "nosniff" always;
   add_header X-Robots-Tag "noindex, nofollow" always;
+  # Keep all security headers inherited by the callback location as well.
+  add_header Cache-Control $callback_cache_control always;
 
   # The web service's own health check. It says nothing about the API.
   location = /healthz {
     access_log off;
     default_type text/plain;
     return 200 "ok\n";
+  }
+
+  # OAuth codes arrive at the static app, which removes the query string before
+  # posting to the existing origin-checked login endpoint. Never log callbacks.
+  location ~ ^/auth/callback/(google|apple)$ {
+    access_log off;
+    try_files /index.html =404;
+  }
+
+  # One-time, local owner enrollment reads this code-only return page. It cannot
+  # create a Veytrix session or enable an Apple identity by itself.
+  location = /auth/setup/apple {
+    access_log off;
+    try_files /apple-owner-setup.html =404;
+  }
+
+  location = /apple-owner-setup.html {
+    access_log off;
+    try_files /apple-owner-setup.html =404;
   }
 
   location /api/ {

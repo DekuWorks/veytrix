@@ -84,6 +84,11 @@ MAC01_DIR = ROOT / "services" / "quant" / "veytrix_quant" / "mac01"
 MAC01_ADAPTERS = {MAC01_DIR / "alpaca_trading.py", MAC01_DIR / "alpaca_data.py"}
 # The one approved price feed. It may name Alpaca's market-data host and no other.
 EQUITY_BARS = ROOT / "services" / "market-data" / "veytrix_market" / "equity_bars.py"
+# Owner sign-in has fixed Google/Apple/Twilio endpoints, never a broker or caller URL.
+AUTH_HTTP_CLIENTS = {
+    ROOT / "services" / "api" / "veytrix_api" / "oidc.py",
+    ROOT / "services" / "api" / "veytrix_api" / "phone_login.py",
+}
 
 
 def test_alpaca_is_reachable_only_from_the_mac01_adapters() -> None:
@@ -99,7 +104,10 @@ def test_alpaca_is_reachable_only_from_the_mac01_adapters() -> None:
             if path in MAC01_ADAPTERS and banned in ("alpaca", "requests"):
                 continue
             assert not re.search(pattern, lower, re.MULTILINE), f"{path.name} imports {banned}"
-        assert "import httpx" not in text, path.name
+        if path in AUTH_HTTP_CLIENTS:
+            assert not re.search(r"^\s*(?:import|from)\s+httpx(?:\s|\.|,|$)", text, re.M)
+        else:
+            assert "import httpx" not in text, path.name
         hosts = set(re.findall(r"[\w.-]*alpaca\.markets", lower))
         assert hosts == ({"data.alpaca.markets"} if path == EQUITY_BARS else set()), path.name
         assert "url_override" not in lower, path.name

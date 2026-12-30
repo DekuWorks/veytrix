@@ -2,6 +2,10 @@
 
 Phase 0 of `VEYTRIX_MASTER_CURSOR_TASKS.md` v1.0. Date: 9 November 2026.
 
+The optional owner sign-in inventory was updated on 30 December 2026. The shell
+snapshot below is historical; it does not describe the current Railway deployment.
+See [owner sign-in setup](../owner-sign-in.md) for provider activation status.
+
 No secret value was read or printed to write this file. Presence was checked with a shell test that reports only `SET` or `unset`. On this machine, in the shell used for the audit, every variable below was `unset`, and there is no `.env` file at the repository root or in `apps/web`. `tests/test_phase0_inventory.py` fails if code reads a variable this table does not list. The scan covers Python under `services/`, `apps/web/src`, `rpc_env_var` entries in YAML, Compose `${}` references, and Foundry `vm.env*` reads in `contracts/**/*.sol`. It skips `contracts/lib`, `contracts/out`, `contracts/cache`, and `contracts/broadcast`: the first is vendored third-party code that is gitignored, and the rest are build or run artefacts. None is Veytrix source.
 
 ## Inventory
@@ -15,6 +19,17 @@ Class: **config** is safe to share, **secret** must never be committed or logged
 | `VEYTRIX_OWNER_TOTP_SECRET` | API settings, hosted only | secret | unset | Authenticator key from the same script. Changing either value ends every session. |
 | `VEYTRIX_PUBLIC_ORIGIN` | API settings, hosted only | config | unset | The exact `https://` address of the site. A write from any other origin is refused. |
 | `VEYTRIX_TRUSTED_PROXY` | API settings, hosted only | config | unset | Host or address of the web service. The API trusts `X-Real-IP` only from that peer. Missing refuses a hosted boot. |
+| `VEYTRIX_GOOGLE_CLIENT_ID` | API settings, `veytrix_api/oidc.py` | config | unset | Hosted Google OAuth web client ID; optional provider stays hidden until its credentials and owner allowlist are complete. |
+| `VEYTRIX_GOOGLE_CLIENT_SECRET` | API settings, `veytrix_api/oidc.py` | secret | unset | Matching Google client secret. Server only; never a browser variable. |
+| `VEYTRIX_GOOGLE_OWNER_EMAIL` | API settings, `veytrix_api/oidc.py` | secret | unset | Exact approved owner email. Requires a validated ID token with boolean `email_verified=true`; no alias or domain fallback. |
+| `VEYTRIX_GOOGLE_OWNER_SUBJECT` | API settings, `veytrix_api/oidc.py` | secret | unset | Exact Google subject. At least email or subject is required; when both are set, both must match. |
+| `VEYTRIX_APPLE_CLIENT_ID` | API settings, `veytrix_api/oidc.py`; local provisioning command | config | unset | Apple Services ID. Normal and setup return URLs must belong to this same Services ID. |
+| `VEYTRIX_APPLE_CLIENT_SECRET` | API settings, `veytrix_api/oidc.py`; local provisioning command | secret | unset | Apple client-secret JWT. Track its expiry; the signing private key is not needed by the API runtime. |
+| `VEYTRIX_APPLE_OWNER_SUBJECT` | API settings, `veytrix_api/oidc.py` | secret | unset | Exact owner subject obtained by authenticated local provisioning. No email fallback or public enrollment. |
+| `TWILIO_ACCOUNT_SID` | API settings, `veytrix_api/phone_login.py` | config | unset | API-only account identifier. A complete Verify configuration is required before the phone option appears. |
+| `TWILIO_AUTH_TOKEN` | API settings, `veytrix_api/phone_login.py` | secret | unset | Verify authentication token; no automatic retries or arbitrary recipients. |
+| `TWILIO_VERIFY_SERVICE_SID` | API settings, `veytrix_api/phone_login.py` | config | unset | Verify service identifier; configure SMS and six-digit codes. |
+| `VEYTRIX_OWNER_PHONE_E164` | API settings, `veytrix_api/phone_login.py` | secret | unset | Saved owner destination only. Never returned to the browser or accepted as a login request field. |
 | `VEYTRIX_MODE` | API settings | config | `development` | `development`, `paper`, or `live`. Default `development`. `live` refuses boot. Development does not need Claude, Supabase, or Alpaca. |
 | `VEYTRIX_ENABLE_LIVE_BROKER` | API settings | gate | unset or `0` | Truthy refuses boot. Never set it. |
 | `ANTHROPIC_API_KEY` | `veytrix_api/providers.py` (presence only) | secret | unset | The API checks that a non-empty value exists and does not log or return it. Unset means the mock path. A set value is still not a connection. No request is sent. |
@@ -55,7 +70,11 @@ Class: **config** is safe to share, **secret** must never be committed or logged
 
 The swapbot also refuses to start when any variable ending in `PRIVATE_KEY`, `MNEMONIC`, or `SEED_PHRASE` holds a value (`veytrix_ai/guards.py`). Those are refusal patterns, not inputs. `SWAPBOT_PRIVATE_KEY` above is one such name: it exists only for the unused Foundry script, and setting it makes the CLI refuse.
 
-`ANTHROPIC_API_KEY` is named above so the presence check is visible. No key value is stored in the tree. The API does not read Alpaca keys, a Supabase URL, or a Supabase service-role key. Also absent: an OpenAI key, a WhatsApp or Twilio token, a DayPilot credential, a TradingView webhook secret, AWS credentials, and any bank or payment credential.
+No key value is stored in the tree. The API does not read Alpaca keys. Optional
+owner login now reads the Google, Apple, and Twilio values listed above; those
+methods stay unavailable until their complete configuration is supplied. Also
+absent: an OpenAI key, a WhatsApp token, a DayPilot credential, a TradingView
+webhook secret, AWS credentials, and any bank or payment credential.
 
 ## Boundaries
 
