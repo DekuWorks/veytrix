@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import partial
+from typing import TYPE_CHECKING
 from urllib.parse import urlparse
 
 from sqlalchemy import func, select
@@ -41,6 +42,9 @@ from veytrix_api.models import (
     TaskEventRow,
 )
 from veytrix_api.settings import BootRefused, get_settings
+
+if TYPE_CHECKING:
+    from veytrix_market.equity_bars import PaperMarketFeed
 
 logger = logging.getLogger("veytrix")
 
@@ -134,12 +138,13 @@ def beat(
 
 
 def beat_floor(db: Session, worker_id: str) -> None:
-    latest = {
-        row.assignee_code: row
-        for row in db.scalars(
-            select(ResearchTaskRow).order_by(ResearchTaskRow.created_at.desc())
-        ).all()
-    }
+    latest: dict[str, ResearchTaskRow] = {}
+    for row in db.scalars(
+        select(ResearchTaskRow).order_by(
+            ResearchTaskRow.created_at.desc(), ResearchTaskRow.id.desc()
+        )
+    ).all():
+        latest.setdefault(row.assignee_code, row)
     seen: set[str] = set()
     for row in latest.values():
         if row.assignee_code in seen:
@@ -193,13 +198,13 @@ def _budget_open(db: Session) -> bool:
         select(
             func.count(),
             func.coalesce(func.sum(ModelCallRow.estimated_usd), 0),
-        ).where(ModelCallRow.created_at >= since)
+        ).where(ModelCallRow.created_at >= since, ModelCallRow.estimated_usd > 0)
     ).one()
     return int(count) < DAILY_CALLS and Decimal(spent) < DAILY_USD
 
 
 def _record_call(db: Session, code: str, spoken: Speech) -> None:
-    if not spoken.networked:
+    if not spoken.networked or spoken.budget_reserved:
         return
     db.add(
         ModelCallRow(
@@ -347,7 +352,7 @@ def _speak(
             networked=False,
         )
     spoken: Speech | None = None
-    for kind, payload in stream_converse(code, prompt, facts=facts, transport=transport):
+    for kind, payload in stream_converse(code, prompt, facts=facts, transport=transport, db=db):
         if kind == "chunk" and isinstance(payload, str) and payload.strip():
             _event(db, task.id, "chunk", payload.strip())
             db.commit()
@@ -670,6 +675,7 @@ class Feeds:
 
     equities: EquityFetch | None = None
     filings: Callable[[Session], int] | None = None
+    paper: PaperMarketFeed | None = None
 
 
 NO_FEEDS = Feeds()
@@ -677,17 +683,27 @@ NO_FEEDS = Feeds()
 
 def feeds_from_environment() -> Feeds:
     from veytrix_api.sec_filings import FilingsRefresher, contact_from_environment
-    from veytrix_market.equity_bars import EquityBars, credentials_from_environment
+    from veytrix_market.equity_bars import (
+        EquityBars,
+        PaperMarketFeed,
+        credentials_from_environment,
+    )
 
     credentials = credentials_from_environment()
     contact = contact_from_environment()
+    paper_enabled = get_settings().paper_desks_enabled
     logger.info(
         "worker sources",
-        extra={"equity_bars": credentials is not None, "sec_filings": contact is not None},
+        extra={
+            "equity_bars": credentials is not None,
+            "sec_filings": contact is not None,
+            "paper_desks": paper_enabled,
+        },
     )
     return Feeds(
         equities=EquityBars(credentials) if credentials else None,
         filings=FilingsRefresher(contact) if contact else None,
+        paper=PaperMarketFeed(credentials) if paper_enabled else None,
     )
 
 
@@ -724,9 +740,30 @@ def backoff_seconds(failures: int) -> float:
 def run_cycle(engine: Engine, worker_id: str, feeds: Feeds = NO_FEEDS) -> None:
     with Session(engine) as db:
         drain(db, worker_id=worker_id)
-        _cycle_desks(db, worker_id, feeds.equities)
-        if feeds.filings is not None:
-            feeds.filings(db)
+        if get_settings().paper_desks_enabled:
+            from veytrix_api.paper_jobs import cycle
+
+            # Populate first-run research evidence before Astra's scheduled review.
+            if feeds.filings is not None:
+                feeds.filings(db)
+            reviewed = cycle(db, feeds.paper, worker_id=worker_id)
+            db.commit()
+            if reviewed:
+                logger.info(
+                    "paper desk cycle completed",
+                    extra={
+                        "worker_id": worker_id,
+                        "completed_reviews": len(reviewed),
+                        "desk_codes": reviewed,
+                        "paper_only": True,
+                        "execution_permitted": False,
+                        "model_called": False,
+                    },
+                )
+        else:
+            _cycle_desks(db, worker_id, feeds.equities)
+            if feeds.filings is not None:
+                feeds.filings(db)
 
 
 def loop(

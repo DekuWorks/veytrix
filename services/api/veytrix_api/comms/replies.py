@@ -161,18 +161,19 @@ def compose_reply(
     meta: dict[str, object] = {"intent": intent}
 
     if intent == "greeting" or intent == "help":
-        from veytrix_api.claude_provider import probe, speak
+        from veytrix_api.claude_provider import speak
 
-        status = probe()
-        if not status.connected:
+        spoken = speak(code, db=db)
+        if not spoken.connected:
             content = (
-                f"{desk.name} cannot answer with a model. Claude is offline. "
+                f"{desk.name} cannot use Claude for this reply. "
                 "This line is not a model reply. "
                 "Ask “What are you working on?” for a line labelled from local records. "
                 "No order is sent."
             )
             meta["model"] = "disconnected"
             meta["language"] = "en"
+            meta["error_class"] = spoken.error_class
             return Reply(
                 _cut(content),
                 "reply",
@@ -180,9 +181,10 @@ def compose_reply(
                 [Citation(source="roster", ref=code, label=desk.summary)],
                 meta,
             )
-        spoken = speak(code)
         meta["model"] = spoken.claude
         meta["language"] = "en"
+        meta["provider"] = "anthropic"
+        meta["provider_message_id"] = spoken.provider_message_id
         return Reply(
             _cut(spoken.text),
             "reply",
@@ -356,7 +358,7 @@ def compose_reply(
         from veytrix_api.claude_provider import converse
 
         made = work.report(db, code, brief=brief)
-        spoken = converse(code, text, facts=made.content)
+        spoken = converse(code, text, facts=made.content, db=db)
         return apply_speech(made, spoken, meta, registry_ok=registry_ok)
 
     if intent == "desk_data":

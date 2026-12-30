@@ -37,6 +37,7 @@ export default defineRailway(() => {
     VEYTRIX_ENV: "hosted",
     VEYTRIX_MODE: "paper",
     VEYTRIX_ENABLE_LIVE_BROKER: "0",
+    VEYTRIX_PAPER_DESKS_ENABLED: "1",
     DATABASE_URL: db.env.DATABASE_URL,
   };
   const pythonBuild = {

@@ -11,13 +11,13 @@ import {
 } from "../api/types";
 import { OWN_RECORDS } from "../content";
 import { isRegistry } from "../sanctum/activity";
-import { deskLineFrom, type DeskRun } from "../sanctum/deskLine";
 import { type ActivityLine } from "../sanctum/ui/ActivityFeed";
 import { ChatPanel } from "../sanctum/ui/ChatPanel";
 import { ConversationMonitor } from "../sanctum/ui/ConversationMonitor";
-import { truncate } from "../comms/speech";
 import { useComms } from "../comms/useComms";
-import { ORIGIN_TAG } from "../comms/types";
+import { PaperDeskCards, PaperOperationsHeader, PaperWorkEvents, deskState, sourceName } from "../paper/PaperOperations";
+import { dateLabel, readable, snapshotCurrent, workerCurrent } from "../paper/operations";
+import { usePaperOperations } from "../paper/usePaperOperations";
 import { Icon } from "../sanctum/ui/Icon";
 import { LogPanel, type SanctumLog } from "../sanctum/ui/LogPanel";
 import { SkyFloor } from "../sanctum/ui/SkyFloor";
@@ -79,18 +79,6 @@ const PERSONAS: Record<string, string> = Object.fromEntries(
 
 function deskIdentity(code: string): { name: string; role: string } {
   return ROSTER[code] ?? { name: code, role: "Desk" };
-}
-
-function ago(iso: string, now: number): string {
-  const seconds = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (Number.isNaN(seconds)) {
-    return "";
-  }
-  if (seconds < 90) {
-    return `${seconds}s`;
-  }
-  const minutes = Math.round(seconds / 60);
-  return minutes < 90 ? `${minutes}m` : `${Math.round(minutes / 60)}h`;
 }
 
 const ZONES = [
@@ -178,11 +166,10 @@ export function SanctumPage() {
   const [monitorFollow, setMonitorFollow] = useState<string | null>(null);
   const [activity, setActivity] = useState<Record<string, string>>({});
   const [onlineAgents, setOnlineAgents] = useState<number | null>(null);
-  const [activeTasks, setActiveTasks] = useState<number | null>(null);
   const [taskNotes, setTaskNotes] = useState<{ id: string; text: string }[]>([]);
   const [acked, setAcked] = useState<string[]>([]);
-  const [deskLine, setDeskLine] = useState("Desk status unread.");
   const comms = useComms();
+  const operations = usePaperOperations();
 
   useEffect(() => {
     try {
@@ -230,7 +217,6 @@ export function SanctumPage() {
           if (stop) {
             return;
           }
-          setActiveTasks(body.tasks.filter((task) => task.status === "queued" || task.status === "running").length);
           setTaskNotes(
             body.tasks
               .filter((task) => task.status === "blocked" || task.status === "failed" || task.status === "completed")
@@ -240,16 +226,6 @@ export function SanctumPage() {
                 text: `${task.assignee_code} · ${task.subject} is ${task.status}.`,
               })),
           );
-        })
-        .catch(() => { if (!stop) setActiveTasks(null); });
-      void apiGet<{ desks: DeskRun[] }>(
-        "/api/v1/desks/runs",
-      )
-        .then((body) => {
-          if (stop) {
-            return;
-          }
-          setDeskLine(deskLineFrom(body.desks));
         })
         .catch(() => undefined);
     };
@@ -358,9 +334,11 @@ export function SanctumPage() {
         .then((body) => {
           if (!acceptsResult()) return;
           setAlpaca(body.alpaca_paper === "connected" ? "connected" : body.alpaca_paper === "disconnected" ? "disconnected" : "unavailable");
-          const connected = body.connected === true && body.claude === "connected" && body.speech_origin === "model_generated";
+          const connected = body.connected === true && body.claude === "connected";
           setClaude(connected ? "connected" : body.claude === "disconnected" && body.connected === false ? "disconnected" : "unavailable");
-          setSpeechOrigin(connected ? "model_generated" : body.speech_origin === "simulated" ? "simulated" : "unavailable");
+          setSpeechOrigin(body.speech_origin === "model_generated" && connected ? "model_generated"
+            : body.speech_origin === "scripted" ? "scripted" : body.speech_origin === "tool_verified" ? "tool_verified"
+            : body.speech_origin === "simulated" ? "simulated" : "unavailable");
         })
         .catch(() => { if (acceptsResult()) unavailableProviders(); })
         .finally(() => { providersPending = false; });
@@ -426,6 +404,7 @@ export function SanctumPage() {
       role: who.role,
       status: agent?.status ?? "unread",
       display: agent?.display_name ?? "Registry row",
+      operation: operations.data?.desks.find((desk) => desk.agent_code === code),
     };
   });
   const auditLines: ActivityLine[] = logs.map((log) => ({
@@ -433,24 +412,19 @@ export function SanctumPage() {
     message: log.message,
     time: log.time,
   }));
-  const clock0 = Date.now();
-  const feedLines: ActivityLine[] =
-    comms.feed.length === 0
-      ? [
-          {
-            id: "empty",
-            message: "No agent messages are stored yet. Open a desk and ask a question.",
-            time: "",
-          },
-        ]
-      : [...comms.feed]
-          .reverse()
-          .slice(0, 100)
-          .map((message) => ({
-            id: message.message_id,
-            message: `${message.sender_name} · ${message.sender_id}: ${truncate(message.content, 84)} [${ORIGIN_TAG[message.origin]}]`,
-            time: ago(message.timestamp, clock0),
-          }));
+  const operationsConnected = workerCurrent(operations.data, operations.status, operations.now);
+  const internalSimulationLabel = !operations.data ? operations.status === "loading" ? "Checking" : "Unavailable"
+    : !snapshotCurrent(operations.data, operations.status, operations.now) ? "Status unconfirmed"
+    : !operations.data.enabled ? "Not enabled"
+    : operations.data.account?.paused ? "Entries paused"
+    : operations.data.account?.risk?.halted ? "New entries on hold"
+    : operationsConnected ? "Worker connected" : "Worker pending";
+  const runtimeActivity = operations.data
+    ? Object.fromEntries(operations.data.desks.map((desk) => [desk.agent_code, operationsConnected ? desk.state === "running" ? "working" : desk.state : "offline"]))
+    : activity;
+  const deskLine = operations.data
+    ? `${operations.data.desks.length} desk jobs recorded. ${operationsConnected ? "Worker connected." : "Worker status is not current."} See Agent List for results and blockers.`
+    : "Operational desk status is unavailable.";
   const showFloor =
     rail === "sky" || rail === "floor" || rail === "cameras" || rail === "boardroom" || (!compact && rail === "talk");
   const healthy = health === "Database up";
@@ -618,7 +592,7 @@ export function SanctumPage() {
               onAvatar={(code) => {
                 comms.speakLast(code);
               }}
-              activity={activity}
+              activity={runtimeActivity}
               compact={compact}
             />
           ) : null}
@@ -675,8 +649,9 @@ export function SanctumPage() {
           {rail === "agents" ? (
             <div id="sanctum-floor" className="alt-view alt-grid">
               <div>
+                <div className="po-roster-summary"><PaperOperationsHeader model={operations} controls /></div>
                 <h2>Agent list</h2>
-                <p className="sx-note">Choose a desk to review its work or start a conversation.</p>
+                <p className="sx-note">Review the latest job result, open its schedule, or choose a desk to start a conversation.</p>
                 <ul className="roster">
                   {rosterRows.map((row) => (
                     <li key={row.code}>
@@ -693,8 +668,14 @@ export function SanctumPage() {
                         <strong>{row.name}</strong>
                         <span className="roster-code">{row.code}</span>
                         <span className="roster-role">{row.role}</span>
-                        <span className="roster-status"><i className={`led${activity[row.code] && activity[row.code] !== "offline" ? "" : " tone-amber"}`} aria-hidden="true" />{activity[row.code] ?? "Status pending"}</span>
+                        <span className="roster-status"><i className={`led${operationsConnected && row.operation?.state === "running" ? "" : " tone-amber"}`} aria-hidden="true" />{operations.data ? deskState(row.operation, operations) : operations.status === "loading" ? "Status pending" : "Job status unavailable"}</span>
+                        {row.operation ? <>
+                          <span className="po-inline-job">{readable(row.operation.job_kind)} · {row.operation.latest_summary ?? "Awaiting first result."}</span>
+                          {row.operation.block_reason ? <span className="po-inline-job">Blocked: {readable(row.operation.block_reason)}</span> : null}
+                          <span className="po-inline-source">{sourceName(row.operation.source_id)} · Data {dateLabel(row.operation.data_at)}</span>
+                        </> : null}
                       </button>
+                      <Link className="po-link" to={`/agency/${row.code}`}>Results &amp; schedule for {row.name}</Link>
                     </li>
                   ))}
                 </ul>
@@ -704,9 +685,11 @@ export function SanctumPage() {
           ) : null}
 
           {rail === "activity" ? (
-            <div id="sanctum-floor" className="alt-view">
+            <div id="sanctum-floor" className="alt-view po-stack">
               <h2>Agency activity</h2>
-              <FeedList lines={feedLines} />
+              <PaperOperationsHeader model={operations} controls />
+              <PaperWorkEvents model={operations} />
+              <details className="po-policy"><summary>All desk jobs and blockers</summary><PaperDeskCards model={operations} /></details>
               <h2 className="view-gap">{OWN_RECORDS} audit</h2>
               {auditLines.length === 0 ? (
                 <p className="sx-note">No audit records yet.</p>
@@ -752,24 +735,25 @@ export function SanctumPage() {
             </p>
             <dl className="sx-stats">
               <div>
-                <dt><i className="led" aria-hidden="true" /> Agents online</dt>
+                <dt><i className="led" aria-hidden="true" /> Scheduled desks</dt>
                 <dd>
-                  {onlineAgents === null ? "Unknown" : `${onlineAgents} / ${registered || 10}`}
+                  {operations.data ? operations.data.desks.filter((desk) => desk.interval_seconds > 0).length : "Unknown"}
                 </dd>
               </div>
               <div>
-                <dt><i className="led tone-amber" aria-hidden="true" /> Active Tasks</dt>
-                <dd>{activeTasks === null ? "Unknown" : activeTasks}</dd>
+                <dt><i className={`led${operationsConnected ? "" : " tone-amber"}`} aria-hidden="true" /> Jobs running</dt>
+                <dd>{operationsConnected ? operations.data?.desks.filter((desk) => desk.state === "running").length : "Unconfirmed"}</dd>
               </div>
               <div>
                 <dt><i className="led tone-amber" aria-hidden="true" /> Registered desks</dt>
                 <dd>{agents ? registered : registryDown ? "Unavailable" : "Checking"}</dd>
               </div>
               <div>
-                <dt><i className={`led ${registryDown ? "tone-red" : ""}`} aria-hidden="true" /> Task updates</dt>
-                <dd>{activeTasks === null ? "Unknown" : taskNotes.filter((note) => !acked.includes(note.id)).length}</dd>
+                <dt><i className="led tone-amber" aria-hidden="true" /> Recent work events</dt>
+                <dd>{operations.data ? operations.data.events.length : "Unknown"}</dd>
               </div>
             </dl>
+            <p className="sx-note">Scheduled desks can be idle between runs. Event counts cover the recent records returned by the worker.</p>
           </section>
           <section className="sx-block" aria-label="Connections and trading">
             <h2>Connections &amp; trading</h2>
@@ -777,23 +761,19 @@ export function SanctumPage() {
               <div><dt>Platform</dt><dd>{healthy ? "Online" : health === "checking" ? "Checking" : "Unavailable"}</dd></div>
               <div><dt>Trading mode</dt><dd>{mode}</dd></div>
               <div><dt>Claude</dt><dd>{claude}</dd></div>
-              <div><dt>Model speech</dt><dd>{speechOrigin === "model_generated" ? "AI generated" : speechOrigin}</dd></div>
-              <div><dt>Alpaca paper</dt><dd>{alpaca}</dd></div>
+              <div><dt>Model speech</dt><dd>{speechOrigin === "model_generated" ? "AI generated" : speechOrigin === "tool_verified" ? "Stored evidence" : speechOrigin === "scripted" ? "Scripted fallback" : speechOrigin}</dd></div>
+              <div><dt>Alpaca paper broker</dt><dd>{alpaca}</dd></div>
+              <div><dt>Internal simulation</dt><dd>{internalSimulationLabel}</dd></div>
               <div><dt>Live brokerage</dt><dd>{liveBroker}</dd></div>
             </dl>
             <p className="sx-note">Orders are simulated. Each reply identifies its source.</p>
+            <p className="sx-note">Connections reflect this deployment. The internal virtual account has its own balance and ledger.</p>
           </section>
           <section className="sx-block">
-            <h2>Recent activity</h2>
-            <FeedList lines={feedLines} />
+            <h2>Recent work</h2>
+            <PaperWorkEvents model={operations} limit={5} compact />
             <p className="sx-note" style={{ marginTop: 6 }}>
-              {comms.available
-                ? comms.realtime === "not_configured"
-                  ? "Saved messages · updates by polling"
-                  : comms.realtime === "connected"
-                    ? "Saved messages · realtime connected"
-                    : "Saved messages · updates by polling"
-                : "Conversations are temporarily unavailable."}
+              Stored job events · refreshed every 30 seconds
             </p>
           </section>
           <section className="sx-block">

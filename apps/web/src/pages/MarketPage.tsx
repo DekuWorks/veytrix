@@ -15,6 +15,8 @@ import { currentDayBounds, dayPosition, dayPositionLine } from "../market/dayPos
 import { printGapLine, printMinusClose } from "../market/printGap";
 import { printStatus } from "../market/freshness";
 import { spreadLine } from "../market/spread";
+import { PaperAnalysisCards, PaperOperationsHeader } from "../paper/PaperOperations";
+import { usePaperOperations } from "../paper/usePaperOperations";
 
 const PRICE = /^\d+(?:\.\d+)?$/;
 const TICKER_MS = 2_000;
@@ -195,6 +197,7 @@ function signedUsd(value: string | null): string {
 }
 
 export function MarketPage() {
+  const operations = usePaperOperations();
   const [product, setProduct] = useState<CoinbaseProduct>("BTC-USD");
   const [attempt, setAttempt] = useState(0);
   const [minute, setMinute] = useState<MinuteState>({ status: "loading" });
@@ -379,6 +382,8 @@ export function MarketPage() {
           </button>
         </div>
       </div>
+      <PaperOperationsHeader model={operations} title="Desk analysis status" compact />
+      <PaperAnalysisCards model={operations} symbol={product} />
       {ticker.status === "loading" ? <p className="text-sm text-muted">Waiting for the live print.</p> : null}
       {ticker.status === "error" ? (
         <p className="vx-alert" role="alert">
@@ -478,7 +483,8 @@ export function MarketPage() {
               label={`${minute.payload.symbol} 1-minute candlestick chart from Coinbase. No order is sent.`}
             />
             ) : null}
-            <div className="max-h-64 overflow-auto rounded-md border border-line">
+            <div className="vx-table-scroll max-h-64 rounded-md border border-line"
+              role="region" aria-label={`${minute.payload.symbol} 1-minute candle table`} tabIndex={0}>
               <table className="w-full text-left text-sm">
                 <caption className="px-3 py-2 text-left text-muted">
                   Latest {minute.payload.symbol} 1-minute bars from Coinbase. No order is sent.
@@ -558,7 +564,8 @@ export function MarketPage() {
                 detail={`${base} traded on Coinbase`}
               />
             </div>
-            <div className="max-h-64 overflow-auto rounded-md border border-line">
+            <div className="vx-table-scroll max-h-64 rounded-md border border-line"
+              role="region" aria-label={`${daily.payload.symbol} daily candle table`} tabIndex={0}>
               <table className="w-full text-left text-sm">
                 <caption className="px-3 py-2 text-left text-muted">
                   {daily.payload.symbol} daily candles from Coinbase. Change versus the previous daily

@@ -204,16 +204,17 @@ describe("sanctum route", () => {
     );
     expect(screen.queryByRole("button", { name: /order|enable|sign|withdraw|topstep/i })).not.toBeInTheDocument();
     expect(screen.getByText("Simulation (Paper)")).toBeInTheDocument();
-    // The scripted placeholder lines were removed. The feed shows stored messages only.
+    // Activity comes from recorded job events, not chat introductions or placeholder lines.
     expect(screen.queryByText(/Scanning intraday setups/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Compiling market intel/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Reviewing Topstep rules/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Monitoring exposure limits/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Reconciling balances/)).not.toBeInTheDocument();
-    expect(await screen.findAllByText(/Aegis · RISK-01: Aegis, risk desk\. Enabled, English/)).not.toHaveLength(0);
+    expect(screen.queryByText(/Aegis · RISK-01: Aegis, risk desk\. Enabled, English/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Work events are unavailable.")).toBeInTheDocument();
     expect(screen.queryByText(/you said/)).not.toBeInTheDocument();
     expect(screen.queryByText(/\[simulated\]/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/\[verified\]/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/\[verified\]/)).not.toBeInTheDocument();
     for (const name of ["Roads", "Dayvid", "Vex", "Nyx", "Cipher", "Lyra", "Astra", "Aegis", "Midas", "Futures"]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }

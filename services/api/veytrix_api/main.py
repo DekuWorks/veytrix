@@ -23,6 +23,7 @@ from veytrix_api.routers import (
     futures,
     inference,
     market,
+    paper_operations,
     paper_swaps,
     portfolio,
     providers,
@@ -84,6 +85,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     router.include_router(supervisor.router)
     router.include_router(agency.router)
     router.include_router(market.router)
+    router.include_router(paper_operations.router)
     router.include_router(futures.router)
     router.include_router(inference.router)
     router.include_router(comms.router)

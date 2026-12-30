@@ -97,7 +97,7 @@ describe("Sanctum connection freshness", () => {
     await act(async () => { vi.advanceTimersByTime(10_000); });
     expect(value("Platform")).toHaveTextContent("Online");
     expect(value("Claude")).toHaveTextContent("unavailable");
-    expect(value("Alpaca paper")).toHaveTextContent("unavailable");
+    expect(value("Alpaca paper broker")).toHaveTextContent("unavailable");
   });
 
   it("does not let a superseded success overwrite a newer failed check", async () => {

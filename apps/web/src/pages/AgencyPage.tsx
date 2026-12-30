@@ -10,6 +10,8 @@ import {
   type DeskDetail,
 } from "../api/types";
 import { AGENCY_NOTICE } from "../content";
+import { PaperAnalysisCards, PaperDeskCards, PaperOperationsHeader } from "../paper/PaperOperations";
+import { usePaperOperations } from "../paper/usePaperOperations";
 
 const REGISTRY_DOWN = "The agent registry is unavailable. No desk was invented.";
 const DESK_HIDDEN = "This desk cannot be shown. Nothing was enabled.";
@@ -74,6 +76,7 @@ function isDetail(value: DeskDetail): boolean {
 }
 
 function DeskList() {
+  const operations = usePaperOperations();
   const [registry, setRegistry] = useState<RegistryState>({ status: "loading" });
 
   useEffect(() => {
@@ -104,12 +107,15 @@ function DeskList() {
   return (
     <div className="vx-page">
       <div>
-        <p className="text-sm font-semibold text-jade">Trading rights denied</p>
+        <p className="text-sm font-semibold text-jade">Desk operations</p>
         <h1 className="vx-title">Agency</h1>
-        <p className="vx-lede">{AGENCY_NOTICE}</p>
+        <p className="vx-lede">Each desk has a defined job. Review its latest result, source, schedule and blockers.</p>
       </div>
+      <PaperOperationsHeader model={operations} />
+      <PaperDeskCards model={operations} />
       <section aria-label="Desks" className="space-y-3">
-        <h2 className="vx-section-title">Desks</h2>
+        <h2 className="vx-section-title">Registry permissions</h2>
+        <p className="vx-copy">{AGENCY_NOTICE}</p>
         {registry.status === "loading" ? <p className="text-sm text-muted">Loading desks.</p> : null}
         {registry.status === "unavailable" ? <p className="text-sm text-muted">{REGISTRY_DOWN}</p> : null}
         {registry.status === "ready" ? (
@@ -145,6 +151,7 @@ function DeskList() {
 }
 
 function DeskRead({ code }: { code: string }) {
+  const operations = usePaperOperations(isKnownCode(code));
   const [detail, setDetail] = useState<DetailState>({ status: "loading" });
 
   useEffect(() => {
@@ -190,6 +197,11 @@ function DeskRead({ code }: { code: string }) {
           <Link to="/agency">All desks</Link>
         </p>
       </div>
+      {isKnownCode(code) ? <>
+        <PaperOperationsHeader model={operations} title="Desk operations" compact />
+        <PaperDeskCards model={operations} agentCode={code} links={false} />
+        <PaperAnalysisCards model={operations} agentCode={code} />
+      </> : null}
       {detail.status === "loading" ? <p className="text-sm text-muted">Loading this desk.</p> : null}
       {detail.status === "missing" ? <p className="text-sm text-muted">{DESK_MISSING}</p> : null}
       {detail.status === "unavailable" ? (

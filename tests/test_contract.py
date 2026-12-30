@@ -148,9 +148,10 @@ def test_equity_feed_only_reads() -> None:
 
     text = EQUITY_BARS.read_text(encoding="utf-8")
     assert set(re.findall(r"https?://[^\s\"']+", text)) == {
-        "https://data.alpaca.markets/v2/stocks/bars"
+        "https://data.alpaca.markets/v2/stocks/bars",
+        "https://data.alpaca.markets/v1beta3/crypto/us/bars",
     }
-    assert re.findall(r'method="(\w+)"', text) == ["GET"]
+    assert set(re.findall(r"method=[\"'](\w+)[\"']", text)) == {"GET"}
     assert set(re.findall(r"ALPACA_[A-Z_]+", text)) == {
         "ALPACA_PAPER_API_KEY",
         "ALPACA_PAPER_SECRET_KEY",

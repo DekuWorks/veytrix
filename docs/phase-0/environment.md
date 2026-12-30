@@ -32,6 +32,7 @@ Class: **config** is safe to share, **secret** must never be committed or logged
 | `VEYTRIX_OWNER_PHONE_E164` | API settings, `veytrix_api/phone_login.py` | secret | unset | Saved owner destination only. Never returned to the browser or accepted as a login request field. |
 | `VEYTRIX_MODE` | API settings | config | `development` | `development`, `paper`, or `live`. Default `development`. `live` refuses boot. Development does not need Claude, Supabase, or Alpaca. |
 | `VEYTRIX_ENABLE_LIVE_BROKER` | API settings | gate | unset or `0` | Truthy refuses boot. Never set it. |
+| `VEYTRIX_PAPER_DESKS_ENABLED` | API and research worker | config | `0` | Set to `1` on both hosted services to run recurring desk jobs and the independent simulated account. This does not enable a brokerage or real-money execution. |
 | `ANTHROPIC_API_KEY` | `veytrix_api/providers.py` (presence only) | secret | unset | The API checks that a non-empty value exists and does not log or return it. Unset means the mock path. A set value is still not a connection. No request is sent. |
 | `DATABASE_URL` | API settings, MAC-01 CLI, swapbot (via API settings) | secret | `postgresql+psycopg://veytrix:local-dev-only@127.0.0.1:5432/veytrix` | Host must be `127.0.0.1`, `localhost`, or `postgres`, or in hosted mode end in `.railway.internal`. A host override in the query string is refused. On this machine the Veytrix database is port 5433; 5432 is `daypilot-db`. |
 | `VEYTRIX_RATE_LIMIT_PER_MINUTE` | API settings | config | loopback default | Process-local limiter. |

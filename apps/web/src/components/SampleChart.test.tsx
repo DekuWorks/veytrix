@@ -33,7 +33,7 @@ describe("SampleChart", () => {
     );
 
     expect(
-      screen.getByRole("img", { name: "Synthetic SAMPLE candlestick chart. Not a market price." }),
+      screen.getByRole("group", { name: "Synthetic SAMPLE candlestick chart. Not a market price." }),
     ).toBeInTheDocument();
     expect(createChart).toHaveBeenCalled();
     expect(setData).toHaveBeenCalledWith([
