@@ -86,25 +86,27 @@ export function RiskLogPage() {
           {log.events.length === 0 ? (
             <p className="text-sm text-muted">No stored size events.</p>
           ) : (
-            <table className="w-full max-w-xl border-collapse text-sm">
-              <caption className="sr-only">Stored size events</caption>
-              <thead>
-                <tr className="border-b border-line text-left text-muted">
-                  <th className="py-2 pr-4 font-medium">Symbol</th>
-                  <th className="py-2 pr-4 font-medium">Shares</th>
-                  <th className="py-2 font-medium">Order submitted</th>
-                </tr>
-              </thead>
-              <tbody>
-                {log.events.map((event) => (
-                  <tr key={event.id} className="border-b border-line">
-                    <td className="py-2 pr-4 font-mono">{event.symbol}</td>
-                    <td className="py-2 pr-4 font-mono">{event.shares}</td>
-                    <td className="py-2 font-mono">{String(event.order_submitted)}</td>
+            <div className="vx-table-scroll max-w-xl" role="region" aria-label="Stored size events table" tabIndex={0}>
+              <table className="w-full border-collapse text-sm">
+                <caption className="sr-only">Stored size events</caption>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th scope="col" className="py-2 pr-4 font-medium">Symbol</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Shares</th>
+                    <th scope="col" className="py-2 font-medium">Order submitted</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {log.events.map((event) => (
+                    <tr key={event.id} className="border-b border-line">
+                      <td className="py-2 pr-4 font-mono">{event.symbol}</td>
+                      <td className="py-2 pr-4 font-mono">{event.shares}</td>
+                      <td className="py-2 font-mono">{String(event.order_submitted)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <p className="max-w-3xl text-sm text-muted">{log.note}</p>
         </>

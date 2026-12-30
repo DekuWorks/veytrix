@@ -16,7 +16,20 @@
   --color-jade-2: #8ee0b8;
   --color-danger: #f0a8a8;
   --color-warn: #f0d48a;
-  --radius-md: 0.225rem;
+  --radius-md: 0.625rem;
+}
+
+@layer components {
+html {
+  color-scheme: dark;
+  scroll-padding-block: 1rem;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-obsidian);
 }
 
 :focus {
@@ -48,10 +61,17 @@
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vx-page > *,
+.vx-card > * {
+  min-width: 0;
 }
 
 .vx-title {
-  font-size: 1.5rem;
+  font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
   line-height: 1.2;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -80,11 +100,13 @@
 }
 
 .vx-card {
-  border-radius: 0.225rem;
+  min-width: 0;
+  border-radius: var(--radius-md);
   border: 1px solid var(--color-line);
   background: var(--color-panel);
   padding: 1rem;
   box-shadow: 0 1px 0 color-mix(in srgb, var(--color-jade) 14%, transparent);
+  overflow-wrap: anywhere;
 }
 
 .vx-kicker {
@@ -96,13 +118,20 @@
 }
 
 .vx-btn {
-  border-radius: 0.225rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
   border: 1px solid var(--color-line);
   background: color-mix(in srgb, var(--color-panel-2) 82%, transparent);
   padding: 0.45rem 0.75rem;
   font-size: 0.875rem;
   line-height: 1.25rem;
   color: var(--color-ink);
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
 .vx-btn:hover {
@@ -118,11 +147,14 @@
 
 .vx-btn:disabled {
   opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .vx-field {
   width: 100%;
-  border-radius: 0.225rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
   border: 1px solid var(--color-line);
   background: var(--color-obsidian);
   padding: 0.5rem 0.75rem;
@@ -130,7 +162,7 @@
 }
 
 .vx-alert {
-  border-radius: 0.225rem;
+  border-radius: 0.5rem;
   border: 1px solid color-mix(in srgb, var(--color-danger) 45%, transparent);
   background: var(--color-panel);
   padding: 1rem;
@@ -142,7 +174,9 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  border-radius: 0.225rem;
+  flex-shrink: 0;
+  min-height: 2.75rem;
+  border-radius: 0.5rem;
   border-left: 2px solid transparent;
   padding: 0.45rem 0.75rem;
   font-size: 0.875rem;
@@ -156,7 +190,97 @@
 .vx-nav-link[aria-current="page"] {
   border-left-color: var(--color-jade);
   background: #12352a;
-  color: var(--color-jade);
+  color: var(--color-jade-2);
+}
+
+.vx-sidebar {
+  width: min(18rem, calc(100vw - 2rem));
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.vx-shell-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-panel);
+  padding: max(0.75rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px)) 0.75rem max(1rem, env(safe-area-inset-left, 0px));
+}
+
+.vx-shell-header .vx-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.vx-shell-brand {
+  min-width: 0;
+  flex: 1;
+}
+
+.vx-menu-button {
+  width: 2.75rem;
+  padding: 0;
+}
+
+.vx-main {
+  min-width: 0;
+  padding: 1.5rem max(1rem, env(safe-area-inset-right, 0px)) 2rem max(1rem, env(safe-area-inset-left, 0px));
+}
+
+.vx-shell-footer {
+  padding: 1rem max(1rem, env(safe-area-inset-right, 0px)) max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+  overflow-wrap: anywhere;
+}
+
+.vx-table-scroll {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: 0.5rem;
+}
+
+.vx-table-scroll > table {
+  min-width: 34rem;
+  overflow-wrap: normal;
+}
+
+.vx-table-scroll th,
+.vx-table-scroll .font-mono {
+  white-space: nowrap;
+}
+
+.vx-status-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+@media (min-width: 360px) {
+  .vx-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1280px) {
+  .vx-status-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 640px) {
+  .vx-main { padding: 2rem; }
+  .vx-shell-header, .vx-shell-footer { padding-inline: 2rem; }
+}
+
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    font-size: 1rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .vx-btn, .vx-card, .vx-nav-link[aria-current="page"] { border: 1px solid ButtonText; }
+  :focus-visible { outline-color: Highlight; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -167,4 +291,5 @@
     transition: none !important;
     animation: none !important;
   }
+}
 }

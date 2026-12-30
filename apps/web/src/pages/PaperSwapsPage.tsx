@@ -198,29 +198,31 @@ export function PaperSwapsPage() {
           <p className="text-sm text-muted">{EMPTY_BALANCES}</p>
         ) : null}
         {portfolio.status === "ready" && portfolio.portfolio.networks.length > 0 ? (
-          <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">Simulated balances</caption>
-            <thead>
-              <tr className="border-b border-line text-left text-muted">
-                <th className="py-2 pr-4 font-medium">Chain</th>
-                <th className="py-2 pr-4 font-medium">Token</th>
-                <th className="py-2 font-medium">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {portfolio.portfolio.networks.flatMap((network) =>
-                network.balances.map((balance) => (
-                  <tr key={`${network.chain}-${balance.symbol}`} className="border-b border-line">
-                    <td className="py-2 pr-4">
-                      {network.chain} · {network.network}
-                    </td>
-                    <td className="py-2 pr-4">{balance.symbol}</td>
-                    <td className="py-2">{balance.amount}</td>
-                  </tr>
-                )),
-              )}
-            </tbody>
-          </table>
+          <div className="vx-table-scroll" role="region" aria-label="Simulated balances table" tabIndex={0}>
+            <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">Simulated balances</caption>
+              <thead>
+                <tr className="border-b border-line text-left text-muted">
+                  <th scope="col" className="py-2 pr-4 font-medium">Chain</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">Token</th>
+                  <th scope="col" className="py-2 font-medium">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {portfolio.portfolio.networks.flatMap((network) =>
+                  network.balances.map((balance) => (
+                    <tr key={`${network.chain}-${balance.symbol}`} className="border-b border-line">
+                      <td className="py-2 pr-4">
+                        {network.chain} · {network.network}
+                      </td>
+                      <td className="py-2 pr-4">{balance.symbol}</td>
+                      <td className="py-2">{balance.amount}</td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          </div>
         ) : null}
       </section>
 
@@ -232,40 +234,42 @@ export function PaperSwapsPage() {
           <p className="text-sm text-muted">{EMPTY_ORDERS}</p>
         ) : null}
         {orders.status === "ready" && orders.orders.length > 0 ? (
-          <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">Simulated swaps</caption>
-            <thead>
-              <tr className="border-b border-line text-left text-muted">
-                <th className="py-2 pr-4 font-medium">Pair</th>
-                <th className="py-2 pr-4 font-medium">In</th>
-                <th className="py-2 pr-4 font-medium">Out</th>
-                <th className="py-2 pr-4 font-medium">Price</th>
-                <th className="py-2 font-medium">Fee</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.orders.map((order) => (
-                <tr key={order.id} className="border-b border-line">
-                  <td className="py-2 pr-4">
-                    {order.token_in} to {order.token_out}
-                    <span className="mt-1 block text-muted">
-                      Simulated · {order.chain} · {priceLabel(order)}
-                    </span>
-                  </td>
-                  <td className="py-2 pr-4">
-                    {order.amount_in} {order.token_in}
-                  </td>
-                  <td className="py-2 pr-4">
-                    {order.amount_out} {order.token_out}
-                  </td>
-                  <td className="py-2 pr-4">{order.quote_source}</td>
-                  <td className="py-2">
-                    {order.fee_estimate} {order.fee_symbol}
-                  </td>
+          <div className="vx-table-scroll" role="region" aria-label="Simulated swaps table" tabIndex={0}>
+            <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">Simulated swaps</caption>
+              <thead>
+                <tr className="border-b border-line text-left text-muted">
+                  <th scope="col" className="py-2 pr-4 font-medium">Pair</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">In</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">Out</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">Price</th>
+                  <th scope="col" className="py-2 font-medium">Fee</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {orders.orders.map((order) => (
+                  <tr key={order.id} className="border-b border-line">
+                    <td className="py-2 pr-4">
+                      {order.token_in} to {order.token_out}
+                      <span className="mt-1 block text-muted">
+                        Simulated · {order.chain} · {priceLabel(order)}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-4">
+                      {order.amount_in} {order.token_in}
+                    </td>
+                    <td className="py-2 pr-4">
+                      {order.amount_out} {order.token_out}
+                    </td>
+                    <td className="py-2 pr-4">{order.quote_source}</td>
+                    <td className="py-2">
+                      {order.fee_estimate} {order.fee_symbol}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : null}
       </section>
     </div>

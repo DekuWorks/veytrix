@@ -511,3 +511,95 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* Native dialogs keep keyboard focus and background interaction scoped to chat. */
+dialog.cx-panel:not([open]) { display: none; }
+dialog.cx-panel {
+  color: #e7f3ec;
+  font-family: "IBM Plex Sans", ui-sans-serif, sans-serif;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+dialog.cx-panel::backdrop { background: rgba(0, 7, 3, .72); backdrop-filter: blur(4px); }
+dialog.cx-panel.desk-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(640px, calc(100% - 32px));
+  min-width: 0;
+  min-height: 0;
+  max-height: min(860px, calc(var(--chat-viewport-height, 100dvh) - 32px));
+  padding: 20px;
+  border-radius: 18px;
+  resize: none;
+  overscroll-behavior: contain;
+  gap: 12px;
+  background: #0c1811;
+}
+dialog.cx-panel.view-card { position: relative; inset: auto; margin: 0; width: 100%; max-width: 100%; min-width: 0; background: #0c1811; }
+.cx-panel *, .cx-panel *::before, .cx-panel *::after { box-sizing: border-box; }
+.cx-panel :is(button, input, summary, textarea):focus-visible { outline: 2px solid #b8ffdc; outline-offset: 3px; }
+.cx-panel :is(button, summary) { min-height: 44px; }
+.cx-panel .cx-head { align-items: flex-start; margin-bottom: 0; }
+.cx-head > p { flex: 1 1 230px; margin: 0; }
+.cx-head strong { font-size: 20px; }
+.cx-head .sx-k { display: block; font-size: 12px; }
+.cx-follow { min-height: 44px; font-size: 12px; }
+.cx-follow input { width: 20px; height: 20px; accent-color: #66dc9f; }
+.cx-panel .sx-note { margin: 0; color: #aac4b3; font-size: 12px; line-height: 1.6; }
+.cx-thread { padding: 12px; max-height: 36dvh; min-height: 120px; }
+.cx-msg { padding: 10px 12px; font-size: 14px; }
+.cx-msg header { font-size: 12px; }
+.cx-origin, .cx-kind, .cx-chip { font-size: 11px; }
+.cx-quick-questions summary { display: flex; align-items: center; cursor: pointer; color: #bcdcca; font-size: 13px; }
+.cx-quick-questions summary::before { content: "+"; margin-right: 8px; font-size: 18px; }
+.cx-quick-questions[open] summary::before { content: "−"; }
+.cx-composer { min-width: 0; position: sticky; bottom: 0; background: #0c1811; padding-top: 8px; }
+.cx-composer textarea { min-width: 0; min-height: 64px; font-size: 16px; padding: 10px 12px; }
+.cx-composer .vx-btn { min-height: 44px; }
+.cx-quick-questions .task-row { margin: 0; }
+.cx-panel .cx-thread-wrap { min-height: 0; }
+.cx-drawer-close { margin-bottom: 16px; }
+.cx-monitor, .cx-list, .cx-detail { min-width: 0; }
+.cx-convs { min-width: 0; }
+.cx-input { min-width: 0; min-height: 44px; font-size: 16px; }
+.cx-start :is(input, select, button), .cx-conv { min-height: 44px; }
+
+@media (max-width: 1099px) {
+  .cx-drawer { position: static; width: auto; max-height: none; border: 0; border-radius: 0; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); box-shadow: none; }
+  .cx-monitor { grid-template-columns: minmax(0, 1fr); }
+  .cx-convs { max-height: 260px; }
+  .cx-monitor .cx-thread { max-height: 55dvh; height: auto; }
+  dialog.cx-panel.desk-dialog { width: min(700px, calc(100% - 24px)); }
+}
+
+@media (max-width: 599px) {
+  dialog.cx-panel.desk-dialog {
+    inset: var(--chat-viewport-top, 0px) 0 auto;
+    margin: 0;
+    width: 100%;
+    max-width: 100%;
+    height: var(--chat-viewport-height, 100dvh);
+    max-height: var(--chat-viewport-height, 100dvh);
+    border-radius: 0;
+    border: 0;
+    padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + env(safe-area-inset-bottom));
+    gap: 8px;
+    overflow: auto;
+  }
+  .cx-panel .cx-head > p { flex-basis: calc(100% - 120px); }
+  .cx-panel .cx-follow { order: 3; flex-basis: 100%; min-height: 36px; }
+  .cx-panel .cx-thread-wrap { flex: 1 1 auto; min-height: 120px; }
+  .cx-panel .cx-thread { height: 100%; max-height: none; min-height: 100px; }
+  .cx-panel .cx-head { flex: none; }
+  .cx-panel .cx-composer { flex: none; }
+  .cx-msg { max-width: 100%; }
+  .cx-panel .cx-error, .cx-panel .cx-note { flex: none; }
+}
+
+@media (max-height: 550px) and (max-width: 1099px) {
+  .cx-panel .cx-follow, .cx-panel > .sx-note { display: none; }
+  .cx-panel .cx-thread-wrap { min-height: 100px; }
+  .cx-panel .cx-thread { min-height: 80px; max-height: 30dvh; }
+  .cx-panel .cx-head strong { font-size: 17px; }
+}

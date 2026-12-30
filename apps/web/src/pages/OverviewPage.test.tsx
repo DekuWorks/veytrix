@@ -154,7 +154,7 @@ describe("overview prints", () => {
     expect(screen.getByText(/Bid \$2,234\.55 · ask \$2,234\.56/)).toBeInTheDocument();
     expect(screen.getByText(/Bid \$186\.41 · ask \$186\.43/)).toBeInTheDocument();
     expect(screen.getByText(/Exchange time 2026-11-08T04:17:21\.906738619Z/)).toBeInTheDocument();
-    expect(screen.getByText("Not sent")).toBeInTheDocument();
+    expect(screen.getByText("Paper")).toBeInTheDocument();
   });
 
   it("marks only the failed product unavailable", async () => {

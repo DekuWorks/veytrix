@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 import { AgencyPage } from "./pages/AgencyPage";
 import { AuditPage } from "./pages/AuditPage";
@@ -25,6 +26,13 @@ import { AppShell } from "./shell/AppShell";
 
 export function AppRoutes() {
   const location = useLocation();
+  const previousPath = useRef(location.pathname);
+  useEffect(() => {
+    if (previousPath.current === location.pathname) return undefined;
+    previousPath.current = location.pathname;
+    const frame = window.requestAnimationFrame(() => document.querySelector<HTMLElement>("main")?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.pathname]);
   if (location.pathname === "/sanctum") {
     return <SanctumPage />;
   }

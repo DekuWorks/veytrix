@@ -1,6 +1,7 @@
 /** Last Sanctum camera and rail. Local only. Not a broker setting. */
 
 export const VIEW_STORAGE_KEY = "veytrix.sanctum.view";
+export const COMPACT_VIEW_STORAGE_KEY = "veytrix.sanctum.view.compact";
 
 export const SHOTS = {
   sky: { scale: 1, x: 0, y: 0 },
@@ -61,21 +62,21 @@ function clampShot(shot: Shot): Shot {
   };
 }
 
-export function readStoredView(raw: string | null): SanctumView {
+export function readStoredView(raw: string | null, fallback: SanctumView = SKY_VIEW): SanctumView {
   if (!raw) {
-    return SKY_VIEW;
+    return fallback;
   }
   try {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) {
-      return SKY_VIEW;
+      return fallback;
     }
     const record = parsed as Partial<SanctumView>;
     if (typeof record.rail !== "string" || !RAILS.has(record.rail)) {
-      return SKY_VIEW;
+      return fallback;
     }
     if (typeof record.camera !== "string" || !CAMERAS.has(record.camera)) {
-      return SKY_VIEW;
+      return fallback;
     }
     const shot = record.shot;
     if (
@@ -88,7 +89,7 @@ export function readStoredView(raw: string | null): SanctumView {
       !Number.isFinite(shot.x) ||
       !Number.isFinite(shot.y)
     ) {
-      return SKY_VIEW;
+      return fallback;
     }
     return {
       rail: record.rail,
@@ -96,20 +97,21 @@ export function readStoredView(raw: string | null): SanctumView {
       shot: clampShot(shot),
     };
   } catch {
-    return SKY_VIEW;
+    return fallback;
   }
 }
 
-export function loadView(storage: Pick<Storage, "getItem">): SanctumView {
+export function loadView(storage: Pick<Storage, "getItem">, key = VIEW_STORAGE_KEY): SanctumView {
+  const fallback: SanctumView = key === COMPACT_VIEW_STORAGE_KEY ? { ...SKY_VIEW, rail: "agents" } : SKY_VIEW;
   try {
-    return readStoredView(storage.getItem(VIEW_STORAGE_KEY));
+    return readStoredView(storage.getItem(key), fallback);
   } catch {
-    return SKY_VIEW;
+    return fallback;
   }
 }
 
-export function saveView(storage: Pick<Storage, "setItem">, view: SanctumView): void {
-  storage.setItem(VIEW_STORAGE_KEY, JSON.stringify(view));
+export function saveView(storage: Pick<Storage, "setItem">, view: SanctumView, key = VIEW_STORAGE_KEY): void {
+  storage.setItem(key, JSON.stringify(view));
 }
 
 /** Full sky shot. This does not change a desk, a permission, or an order. */

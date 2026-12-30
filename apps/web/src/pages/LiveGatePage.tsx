@@ -137,23 +137,25 @@ export function LiveGatePage() {
               <dd className="font-mono">{flag(evidence.expected_account_set)}</dd>
             </div>
           </dl>
-          <table className="w-full max-w-xl border-collapse text-sm">
-            <caption className="sr-only">Live-gate conditions</caption>
-            <thead>
-              <tr className="border-b border-line text-left text-muted">
-                <th className="py-2 pr-4 font-medium">Condition</th>
-                <th className="py-2 font-medium">Met</th>
-              </tr>
-            </thead>
-            <tbody>
-              {evidence.conditions.map((item) => (
-                <tr key={item.name} className="border-b border-line">
-                  <td className="py-2 pr-4 font-mono">{item.name}</td>
-                  <td className="py-2 font-mono">{String(item.met)}</td>
+          <div className="vx-table-scroll max-w-xl" role="region" aria-label="Live order gate conditions table" tabIndex={0}>
+            <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">Live-gate conditions</caption>
+              <thead>
+                <tr className="border-b border-line text-left text-muted">
+                  <th scope="col" className="py-2 pr-4 font-medium">Condition</th>
+                  <th scope="col" className="py-2 font-medium">Met</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {evidence.conditions.map((item) => (
+                  <tr key={item.name} className="border-b border-line">
+                    <td className="py-2 pr-4 font-mono">{item.name}</td>
+                    <td className="py-2 font-mono">{String(item.met)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="max-w-3xl text-sm text-muted">{evidence.note}</p>
         </>
       ) : null}
