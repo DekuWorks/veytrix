@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { ApiError, apiGet } from "../api/client";
 import {
   COINBASE_PRODUCTS,
@@ -21,29 +22,66 @@ import { spreadLine } from "../market/spread";
 import { PROFIT_HIDDEN } from "../content";
 import { distanceToStop } from "../paper/positions";
 
-type BuildPosture = { lede: string; auth: string; authDetail: string };
+type BuildPosture = {
+  lede: string;
+  platform: string;
+  platformDetail: string;
+  auth: string;
+  authDetail: string;
+  mode: string;
+};
 
 /** Describe the mode the API reports. Without an answer, claim neither. */
 function buildPosture(probe: Probe): BuildPosture {
   if (probe.status === "ready" && isKnownAccess(probe.diagnostics)) {
+    const available =
+      probe.health.status === "ok" &&
+      probe.readiness.status === "ready" &&
+      probe.readiness.database === "up";
+    const platform = available ? "Online" : "Needs attention";
+    const platformDetail = available
+      ? "The web service and your database are reachable."
+      : "The app is reachable. Saved data is temporarily unavailable.";
+    const mode =
+      probe.diagnostics.trading_mode === "paper" && probe.diagnostics.live_broker === "disabled"
+        ? "Paper"
+        : "Unknown";
     return probe.diagnostics.env === "hosted"
       ? {
-          lede: "Hosted paper build.",
-          auth: "Login on",
-          authDetail: "The owner login is on. It needs a password and an authenticator code.",
+          lede: available
+            ? "Veytrix is online. Your private research workspace is ready."
+            : "Veytrix is reachable. The database connection needs attention.",
+          platform,
+          platformDetail,
+          mode,
+          auth: "Protected",
+          authDetail: "Owner sign-in and authenticator verification are enabled.",
         }
       : {
-          lede: "Local posture for this build.",
+          lede: "Your local research workspace.",
+          platform,
+          platformDetail,
+          mode,
           auth: "Not configured",
           authDetail: "Loopback binding is not a login.",
         };
   }
   return probe.status === "loading"
-    ? { lede: "Checking which build this is.", auth: "Checking", authDetail: "Waiting for the API." }
+    ? {
+        lede: "Connecting to your research workspace…",
+        platform: "Checking",
+        platformDetail: "Checking the web service and database.",
+        auth: "Checking",
+        authDetail: "Checking sign-in protection.",
+        mode: "Checking",
+      }
     : {
-        lede: "The state of this build is unknown.",
+        lede: "Your connection could not be confirmed. Status will refresh automatically.",
+        platform: "Unknown",
+        platformDetail: "The service did not return a valid status.",
+        mode: "Unknown",
         auth: "Unknown",
-        authDetail: "The API did not report it. No status was invented.",
+        authDetail: "Sign-in protection could not be confirmed.",
       };
 }
 
@@ -60,6 +98,15 @@ type Probe =
 const TICKER_MS = 2_000;
 const DAILY_MS = 45_000;
 const BOOK_MS = 15_000;
+const STATUS_MS = 30_000;
+
+type AiStatus = "checking" | "connected" | "disconnected" | "unknown";
+const AI_POSTURE: Record<AiStatus, { value: string; detail: string }> = {
+  checking: { value: "Checking", detail: "Checking Claude's connection." },
+  connected: { value: "Connected", detail: "Claude is connected for research conversations." },
+  disconnected: { value: "Needs setup", detail: "Claude is disconnected. Saved research remains available." },
+  unknown: { value: "Unknown", detail: "Claude connection status has not been confirmed." },
+};
 
 type QuoteState = { status: "loading" } | { status: "unavailable" } | { status: "ready"; payload: TickerResponse };
 
@@ -234,6 +281,7 @@ function isReadyBody(body: unknown): body is ReadyResponse {
 
 export function OverviewPage() {
   const [probe, setProbe] = useState<Probe>({ status: "loading" });
+  const [aiStatus, setAiStatus] = useState<AiStatus>("checking");
   const [quotes, setQuotes] = useState<Record<CoinbaseProduct, QuoteState>>({
     "BTC-USD": { status: "loading" },
     "ETH-USD": { status: "loading" },
@@ -252,26 +300,56 @@ export function OverviewPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      apiGet<HealthResponse>("/api/v1/health"),
-      apiGet<ReadyResponse>("/api/v1/ready").catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 503 && isReadyBody(error.body)) {
-          return error.body;
-        }
-        throw error;
-      }),
-      apiGet<DiagnosticsResponse>("/api/v1/diagnostics"),
-    ])
-      .then(([health, readiness, diagnostics]) => {
-        if (!cancelled) {
-          setProbe({ status: "ready", health, readiness, diagnostics });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setProbe({ status: "error" });
-        }
+    let statusGeneration = 0;
+    let statusController: AbortController | null = null;
+    let statusDeadline: number | undefined;
+    const loadStatus = () => {
+      const generation = ++statusGeneration;
+      statusController?.abort();
+      window.clearTimeout(statusDeadline);
+      const controller = new AbortController();
+      statusController = controller;
+      statusDeadline = window.setTimeout(() => controller.abort(), 10_000);
+      const current = () => !cancelled && generation === statusGeneration;
+      const aiRequest = apiGet<{ claude?: string; connected?: boolean; speech_origin?: string }>(
+        "/api/v1/inference/language", { signal: controller.signal },
+      )
+        .then((body) => {
+          if (current()) {
+            const connected = body.claude === "connected" && body.connected === true && body.speech_origin === "model_generated";
+            const disconnected = body.claude === "disconnected" && body.connected === false;
+            setAiStatus(connected ? "connected" : disconnected ? "disconnected" : "unknown");
+          }
+        })
+        .catch(() => {
+          if (current()) setAiStatus("unknown");
+        });
+      const serviceRequest = Promise.all([
+        apiGet<HealthResponse>("/api/v1/health", { signal: controller.signal }),
+        apiGet<ReadyResponse>("/api/v1/ready", { signal: controller.signal }).catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 503 && isReadyBody(error.body)) {
+            return error.body;
+          }
+          throw error;
+        }),
+        apiGet<DiagnosticsResponse>("/api/v1/diagnostics", { signal: controller.signal }),
+      ])
+        .then(([health, readiness, diagnostics]) => {
+          if (current()) {
+            setProbe({ status: "ready", health, readiness, diagnostics });
+          }
+        })
+        .catch(() => {
+          if (current()) {
+            setProbe({ status: "error" });
+          }
+        });
+      void Promise.allSettled([aiRequest, serviceRequest]).then(() => {
+        if (current()) window.clearTimeout(statusDeadline);
       });
+    };
+    loadStatus();
+    const statusTimer = window.setInterval(loadStatus, STATUS_MS);
     const loadQuotes = () => {
       for (const product of COINBASE_PRODUCTS) {
         apiGet<TickerResponse>(`/api/v1/market/instruments/${product}/ticker`)
@@ -298,6 +376,9 @@ export function OverviewPage() {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.clearInterval(statusTimer);
+      window.clearTimeout(statusDeadline);
+      statusController?.abort();
     };
   }, []);
 
@@ -379,26 +460,36 @@ export function OverviewPage() {
 
   return (
     <div className="vx-page">
-      <div>
-        <h1 className="vx-title">Overview</h1>
-        <p className="vx-lede">
-          {posture.lede} The cards below describe the code that is running, not a
-          live brokerage account.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="vx-title">Overview</h1>
+          <p className="vx-lede" role="status">{posture.lede}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link className="vx-btn" to="/sanctum">Open Sanctum</Link>
+          <Link className="vx-btn" to="/market">View market</Link>
+        </div>
       </div>
       <section aria-labelledby="build-posture">
         <h2 id="build-posture" className="vx-section-title">
-          This build
+          Workspace status
         </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard label="Orders" value="Not sent" detail="No broker is connected." />
-          <KpiCard label="Live broker" value="Disabled" detail="The API refuses to boot if enabled." />
-          <KpiCard label="Authentication" value={posture.auth} detail={posture.authDetail} />
+        <div className="vx-status-grid">
+          <KpiCard label="Platform" value={posture.platform} detail={posture.platformDetail} tone={posture.platform === "Online" ? "accent" : posture.platform === "Checking" ? "muted" : "warning"} />
+          <KpiCard
+            label="Trading mode"
+            value={posture.mode}
+            detail={posture.mode === "Paper"
+              ? "Paper research is active. Live-money trading is disabled."
+              : "Waiting for a confirmed trading mode."}
+          />
+          <KpiCard label="Access" value={posture.auth} detail={posture.authDetail} tone={posture.auth === "Protected" ? "accent" : "muted"} />
+          <KpiCard label="AI connection" {...AI_POSTURE[aiStatus]} tone={aiStatus === "connected" ? "accent" : aiStatus === "disconnected" ? "warning" : "muted"} />
         </div>
       </section>
       <section aria-labelledby="live-prints">
         <h2 id="live-prints" className="vx-section-title">
-          Live prints
+          Market quotes
         </h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {COINBASE_PRODUCTS.map((product) => {
@@ -470,14 +561,12 @@ export function OverviewPage() {
           </>
         ) : null}
       </section>
-      <section aria-labelledby="api-probe" className="vx-card">
-        <h2 id="api-probe" className="vx-section-title">
-          API probe
-        </h2>
+      <details className="vx-card">
+        <summary className="vx-section-title cursor-pointer py-1">Connection details</summary>
         {probe.status === "loading" ? <p className="mt-3 text-sm text-muted">Checking the API.</p> : null}
         {probe.status === "error" ? (
           <p className="vx-alert mt-3" role="alert">
-            API probe failed. No status was invented.
+            Connection check failed. Your status will refresh automatically.
           </p>
         ) : null}
         {probe.status === "ready" ? (
@@ -502,7 +591,7 @@ export function OverviewPage() {
             </div>
           </dl>
         ) : null}
-      </section>
+      </details>
     </div>
   );
 }

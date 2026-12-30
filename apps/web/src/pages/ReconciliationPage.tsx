@@ -116,27 +116,29 @@ export function ReconciliationPage() {
           {view.rows.length === 0 ? (
             <p className="text-sm text-muted">No local orders. Nothing was invented.</p>
           ) : (
-            <table className="w-full border-collapse text-sm">
-              <caption className="sr-only">Local orders, broker side unread</caption>
-              <thead>
-                <tr className="border-b border-line text-left text-muted">
-                  <th className="py-2 pr-4 font-medium">Client id</th>
-                  <th className="py-2 pr-4 font-medium">Local status</th>
-                  <th className="py-2 pr-4 font-medium">Broker status</th>
-                  <th className="py-2 font-medium">Matched</th>
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.map((row) => (
-                  <tr key={row.client_order_id} className="border-b border-line">
-                    <td className="py-2 pr-4 font-mono">{row.client_order_id}</td>
-                    <td className="py-2 pr-4 font-mono">{row.local_status}</td>
-                    <td className="py-2 pr-4 font-mono">{row.broker_status}</td>
-                    <td className="py-2 font-mono">{String(row.matched)}</td>
+            <div className="vx-table-scroll" role="region" aria-label="Local order reconciliation table" tabIndex={0}>
+              <table className="w-full border-collapse text-sm">
+                <caption className="sr-only">Local orders, broker side unread</caption>
+                <thead>
+                  <tr className="border-b border-line text-left text-muted">
+                    <th scope="col" className="py-2 pr-4 font-medium">Client id</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Local status</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Broker status</th>
+                    <th scope="col" className="py-2 font-medium">Matched</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {view.rows.map((row) => (
+                    <tr key={row.client_order_id} className="border-b border-line">
+                      <td className="py-2 pr-4 font-mono">{row.client_order_id}</td>
+                      <td className="py-2 pr-4 font-mono">{row.local_status}</td>
+                      <td className="py-2 pr-4 font-mono">{row.broker_status}</td>
+                      <td className="py-2 font-mono">{String(row.matched)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <p className="max-w-3xl text-sm text-muted">{view.note}</p>
         </>

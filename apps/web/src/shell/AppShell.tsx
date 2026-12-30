@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { HOSTED_BUILD } from "../api/base";
 import { SignOutButton } from "../auth/SignOutButton";
 import { AUTH_NOTICE, HOSTED_AUTH_NOTICE } from "../content";
@@ -34,10 +34,10 @@ type AppShellProps = {
 };
 
 function useIsMobile(): boolean {
-  const [matches, setMatches] = useState(false);
+  const [matches, setMatches] = useState(() => window.matchMedia("(max-width: 1023px)").matches);
 
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 767px)");
+    const media = window.matchMedia("(max-width: 1023px)");
     const onChange = () => setMatches(media.matches);
     onChange();
     media.addEventListener("change", onChange);
@@ -51,137 +51,201 @@ export function AppShell({ children }: AppShellProps) {
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const location = useLocation();
   const menuRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
+  const previousPath = useRef(location.pathname);
+  const restoreMenuFocus = useRef(false);
+  const previousMobile = useRef(isMobile);
   const titleId = useId();
+  const modalOpen = isMobile && open;
+
+  useEffect(() => {
+    if (previousMobile.current && !isMobile && open) {
+      setOpen(false);
+      drawerRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+    }
+    previousMobile.current = isMobile;
+  }, [isMobile, open]);
+
+  function closeDrawer() {
+    restoreMenuFocus.current = true;
+    setOpen(false);
+  }
 
   useEffect(() => {
     if (!open) {
+      if (restoreMenuFocus.current) {
+        menuRef.current?.focus();
+        restoreMenuFocus.current = false;
+      }
       return undefined;
+    }
+    const previousOverflow = document.body.style.overflow;
+    if (isMobile) {
+      document.body.style.overflow = "hidden";
+      closeRef.current?.focus();
     }
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.preventDefault();
+        restoreMenuFocus.current = true;
         setOpen(false);
-        menuRef.current?.focus();
+      }
+      if (event.key === "Tab" && isMobile) {
+        const items = drawerRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled):not([data-desktop-only])',
+        );
+        const first = items?.[0];
+        const last = items?.[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
       }
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, isMobile]);
 
   useEffect(() => {
-    if (open && isMobile) {
-      closeRef.current?.focus();
+    if (previousPath.current !== location.pathname) {
+      setOpen(false);
+      previousPath.current = location.pathname;
     }
-  }, [open, isMobile]);
+    return undefined;
+  }, [location.pathname]);
 
   const drawerHidden = isMobile && !open;
 
   return (
-    <div className="min-h-screen bg-obsidian text-ink">
+    <div className="vx-shell min-h-screen bg-obsidian text-ink">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <div className="md:grid md:grid-cols-[auto_1fr]">
-        {open ? (
+      <div className="lg:grid lg:grid-cols-[auto_minmax(0,1fr)]">
+        {modalOpen ? (
           <button
             type="button"
-            className="fixed inset-0 z-20 bg-black/60 md:hidden"
-            aria-label="Close navigation"
-            onClick={() => {
-              setOpen(false);
-              menuRef.current?.focus();
-            }}
+            className="fixed inset-0 z-20 bg-black/60 lg:hidden"
+            aria-label="Dismiss navigation backdrop"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={closeDrawer}
           />
         ) : null}
         <aside
+          ref={drawerRef}
           id="primary-nav"
-          className={`fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-line bg-panel transition-transform md:static ${
-            open ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-          } ${collapsed ? "md:w-20" : "md:w-64"}`}
+          className={`vx-sidebar fixed inset-y-0 left-0 z-30 flex flex-col border-r border-line bg-panel transition-transform lg:sticky lg:top-0 ${
+            open ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+          } ${collapsed ? "lg:w-20" : "lg:w-60"}`}
           aria-hidden={drawerHidden ? true : undefined}
           role={isMobile && open ? "dialog" : undefined}
           aria-modal={isMobile && open ? true : undefined}
           aria-labelledby={isMobile && open ? titleId : undefined}
           inert={drawerHidden ? true : undefined}
         >
-          <div className="flex items-start justify-between gap-3 border-b border-line px-4 py-4">
-            <div>
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-4">
+            <div className="min-w-0">
               <p id={titleId} className="vx-kicker">
-                Veytrix
+                <span aria-hidden="true" className={collapsed ? "hidden lg:inline" : "hidden"}>V</span>
+                <span className={collapsed ? "lg:sr-only" : undefined}>Veytrix</span>
               </p>
-              <p className={`mt-1 text-sm text-muted ${collapsed ? "md:sr-only" : ""}`}>
-                Intelligence beyond the market
+              <p className={`mt-1 text-sm text-muted ${collapsed ? "lg:sr-only" : ""}`}>
+                Your private workspace
               </p>
             </div>
             <button
               ref={closeRef}
               type="button"
-              className="vx-btn md:hidden"
-              onClick={() => {
-                setOpen(false);
-                menuRef.current?.focus();
-              }}
+              className="vx-btn lg:hidden"
+              aria-label="Close navigation"
+              onClick={closeDrawer}
             >
               Close
             </button>
           </div>
-          <nav aria-label="Primary" className="flex flex-1 flex-col gap-1 p-3">
+          <nav aria-label="Primary" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-3">
             {LINKS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.end}
                 aria-label={item.label}
-                onClick={() => setOpen(false)}
+                title={collapsed ? item.label : undefined}
+                onClick={() => {
+                  if (location.pathname === item.to) closeDrawer();
+                  else setOpen(false);
+                }}
                 className="vx-nav-link"
               >
-                <span aria-hidden="true" className={collapsed ? "hidden md:inline" : "hidden"}>
+                <span aria-hidden="true" className={collapsed ? "hidden lg:inline" : "hidden"}>
                   {item.label.slice(0, 1)}
                 </span>
-                <span className={collapsed ? "md:sr-only" : undefined}>{item.label}</span>
+                <span className={collapsed ? "lg:sr-only" : undefined}>{item.label}</span>
               </NavLink>
             ))}
             <button
               type="button"
-              className="vx-btn mt-auto hidden md:inline-flex"
+              className="vx-btn mt-3 hidden shrink-0 lg:inline-flex"
+              data-desktop-only="true"
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
               aria-pressed={collapsed}
               onClick={() => setCollapsed((value) => !value)}
             >
-              {collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              <span aria-hidden="true">{collapsed ? "»" : "«"}</span>
+              <span className={collapsed ? "sr-only" : undefined}>Collapse sidebar</span>
             </button>
           </nav>
         </aside>
-        <div className="min-w-0">
-          <header className="flex items-center gap-3 border-b border-line bg-panel/80 px-4 py-3 md:px-8">
+        <div className="min-w-0" inert={modalOpen ? true : undefined}>
+          <header className="vx-shell-header">
             <button
               ref={menuRef}
               type="button"
-              className="vx-btn md:hidden"
+              className="vx-btn vx-menu-button lg:hidden"
+              aria-label="Open navigation"
               aria-expanded={open}
               aria-controls="primary-nav"
               onClick={() => setOpen(true)}
             >
-              Open navigation
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
             </button>
-            <p className="text-sm text-muted">Private research desk · live quotes</p>
+            <div className="vx-shell-brand">
+              <p className="font-semibold tracking-wide">Veytrix</p>
+              <p className="text-xs text-muted">Private research desk</p>
+            </div>
             <SignOutButton />
           </header>
-          <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 outline-none md:px-8">
+          <main id="main" tabIndex={-1} className="vx-main mx-auto max-w-6xl outline-none">
             {children}
           </main>
-          <footer className="space-y-2 border-t border-line px-4 py-4 text-sm text-muted md:px-6">
+          <footer className="vx-shell-footer space-y-2 border-t border-line text-sm text-muted">
             <p>{HOSTED_BUILD ? HOSTED_AUTH_NOTICE : AUTH_NOTICE}</p>
-            <p>
-              Charts use{" "}
-              <a
-                className="text-jade-2 underline"
-                href="https://github.com/tradingview/lightweight-charts/blob/master/LICENSE"
-              >
-                TradingView Lightweight Charts
-              </a>{" "}
-              {`5.2.1 (Apache-2.0). This is not TradingView's proprietary Charting Library.`}
-            </p>
+            <details>
+              <summary className="cursor-pointer py-2">Chart credits</summary>
+              <p>
+                Charts use{" "}
+                <a
+                  className="text-jade-2 underline"
+                  href="https://github.com/tradingview/lightweight-charts/blob/master/LICENSE"
+                >
+                  TradingView Lightweight Charts
+                </a>{" "}
+                {`5.2.1 (Apache-2.0). This is not TradingView's proprietary Charting Library.`}
+              </p>
+            </details>
           </footer>
         </div>
       </div>

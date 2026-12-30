@@ -4,6 +4,7 @@ import type { AgentCode } from "../../api/types";
 import { loadMessages, loadTasks, markRead, openDirect, sendMessageStream, type TaskRow } from "../../comms/api";
 import type { CommsMessage, Conversation, SendResult } from "../../comms/types";
 import { ChatThread } from "./ChatThread";
+import { useCompactLayout } from "../useCompactLayout";
 import "./comms.css";
 
 const QUICK = [
@@ -45,6 +46,7 @@ export function ChatPanel({
   onResult,
   onClose,
 }: ChatPanelProps) {
+  const compact = useCompactLayout();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<CommsMessage[]>([]);
   const [live, setLive] = useState("");
@@ -56,7 +58,51 @@ export function ChatPanel({
   const [failed, setFailed] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const abort = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const dialog = panel.current;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!dialog) return;
+    if (floating && typeof dialog.showModal === "function") {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute("open", "");
+    }
+    dialog.focus();
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeRef.current?.();
+      }
+    };
+    dialog.addEventListener("keydown", onEscape);
+    return () => {
+      abort.current?.abort();
+      dialog.removeEventListener("keydown", onEscape);
+      if (typeof dialog.close === "function" && dialog.open) dialog.close();
+      if (opener?.isConnected) opener.focus();
+    };
+  }, [floating]);
+
+  useEffect(() => {
+    if (!floating || !window.visualViewport) return;
+    const viewport = window.visualViewport;
+    const resize = () => {
+      panel.current?.style.setProperty("--chat-viewport-height", `${viewport.height}px`);
+      panel.current?.style.setProperty("--chat-viewport-top", `${viewport.offsetTop}px`);
+    };
+    resize();
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", resize);
+    };
+  }, [floating]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -180,9 +226,13 @@ export function ChatPanel({
   }
 
   return (
-    <section
+    <dialog
+      ref={panel}
+      tabIndex={-1}
       role="dialog"
       aria-label={`Chat with ${name}`}
+      aria-modal={floating}
+      onCancel={(event) => { event.preventDefault(); onClose?.(); }}
       className={`cx-panel ${floating ? "desk-dialog" : "view-card"}`}
     >
       <header className="cx-head">
@@ -197,18 +247,14 @@ export function ChatPanel({
           <input type="checkbox" checked={following} onChange={(event) => onFollow(event.target.checked)} />
           Follow on floor
         </label>
-        {floating && onClose ? (
+        {onClose ? (
           <button type="button" className="vx-btn" onClick={onClose}>
             Close detail
           </button>
         ) : null}
       </header>
       <p className="sx-note">
-        {status}.{" "}
-        {messages.some((message) => message.origin === "model_generated")
-          ? "A line labelled model was written by Claude."
-          : "Claude is offline for this thread."}{" "}
-        Each line keeps its own origin. Verified lines are local records. No order is sent.
+        {status}. Replies are labelled by source. Orders remain simulated.
       </p>
       {loading ? <p className="cx-empty">Opening the conversation…</p> : null}
       {error ? (
@@ -235,6 +281,8 @@ export function ChatPanel({
                 .join(". ")}
             </p>
           ) : null}
+          <details className="cx-quick-questions" open={!compact}>
+            <summary>Quick questions</summary>
           <div className="task-row" role="group" aria-label="Quick questions">
             {QUICK.map((question) => (
               <button
@@ -248,6 +296,7 @@ export function ChatPanel({
               </button>
             ))}
           </div>
+          </details>
           {note ? (
             <p className="cx-note" role="status">
               {note}
@@ -272,7 +321,7 @@ export function ChatPanel({
               maxLength={1000}
               rows={2}
               value={draft}
-              placeholder={`Ask ${name}. It cannot place an order. Ctrl+Enter sends.`}
+              placeholder={`Message ${name}…`}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={onKey}
             />
@@ -290,6 +339,6 @@ export function ChatPanel({
             ) : null}
           </form>
       </>
-    </section>
+    </dialog>
   );
 }

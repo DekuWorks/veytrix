@@ -186,12 +186,12 @@ export function ConversationMonitor({ comms, onFollowAgent }: Props) {
       <div className="cx-list">
         <h2>Conversation monitor</h2>
         <p className="sx-note">
-          {comms.available ? "Live threads across all desks." : "The conversation API is not reachable."}{" "}
+          {comms.available ? "Conversations across your desks." : "Conversations are temporarily unavailable."}{" "}
           {comms.realtime === "not_configured"
-            ? "Supabase Realtime is not configured. Polling every 3 seconds."
+            ? "Checking for updates every 3 seconds."
             : comms.realtime === "connected"
-              ? "Supabase Realtime doorbell connected."
-              : "Supabase Realtime is configured but not connected. Polling."}
+              ? "Realtime updates connected."
+              : "Checking for updates while realtime reconnects."}
         </p>
         <label className="sr-only" htmlFor="cx-search">
           Search conversations
@@ -240,7 +240,7 @@ export function ConversationMonitor({ comms, onFollowAgent }: Props) {
             </button>
           </div>
           <p className="sx-note">
-            Bounded rounds, rule-based and labelled simulated. No order or transfer can follow.
+            Discussions use simulated rounds. They cannot place orders or transfer funds.
           </p>
         </form>
         {error ? (

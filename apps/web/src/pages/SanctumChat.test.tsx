@@ -374,7 +374,7 @@ describe("sanctum chat", () => {
     renderSanctum();
     await user.click(screen.getByRole("button", { name: "Conversations" }));
     expect(await screen.findByRole("heading", { name: "Conversation monitor" })).toBeInTheDocument();
-    expect(screen.getByText(/Supabase Realtime is not configured/)).toBeInTheDocument();
+    expect(screen.getByText(/Checking for updates every 3 seconds/)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Start a desk discussion"), "AAPL SMA crossover signals");
     await user.click(screen.getByRole("button", { name: "Start discussion" }));
     const log = await screen.findByRole("log", { name: /Transcript: Discussion/ });

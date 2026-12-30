@@ -124,6 +124,7 @@ type SkyFloorProps = {
   follow: AgentCode | null;
   /** Worker lifecycle from a fresh heartbeat. Missing or stale stays offline. */
   activity?: Record<string, string>;
+  compact?: boolean;
   /** Fired when an avatar is clicked, after the desk detail opens. */
   onAvatar: (code: AgentCode) => void;
 };
@@ -183,6 +184,7 @@ export function SkyFloor({
   follow,
   onAvatar,
   activity = {},
+  compact = false,
 }: SkyFloorProps) {
   const [spots, setSpots] = useState<Record<string, Spot>>(() =>
     Object.fromEntries(
@@ -208,6 +210,14 @@ export function SkyFloor({
 
   const reduceMotion = () =>
     typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [reducedMotion, setReducedMotion] = useState(reduceMotion);
+
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(preference.matches);
+    preference.addEventListener("change", update);
+    return () => preference.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     CREW.forEach((member) => {
@@ -221,13 +231,13 @@ export function SkyFloor({
       const seat = gather.indexOf(member.code);
       goals.current[member.code] = seat >= 0 ? seatFor(seat, gather.length) : member.home;
     });
-    if (reduceMotion()) {
+    if (reducedMotion) {
       setSpots(Object.fromEntries(CREW.map((member) => [member.code, goals.current[member.code]])));
     }
-  }, [gather]);
+  }, [gather, reducedMotion]);
 
   useEffect(() => {
-    if (reduceMotion()) {
+    if (reducedMotion) {
       return undefined;
     }
     const move = window.setInterval(() => {
@@ -262,7 +272,7 @@ export function SkyFloor({
       window.clearInterval(roads);
       window.clearInterval(dayvid);
     };
-  }, []);
+  }, [reducedMotion]);
 
   const followed = follow ? (spots[follow] ?? null) : null;
   const camera = followed
@@ -270,7 +280,7 @@ export function SkyFloor({
     : `translate(${shot.x}px, ${shot.y}px) scale(${shot.scale})`;
 
   return (
-    <div id="sanctum-floor" tabIndex={-1} className="sky-floor">
+    <div id="sanctum-floor" role="region" tabIndex={compact ? 0 : -1} className={`sky-floor${compact ? " is-compact-floor" : ""}`} aria-label="Interactive agency floor">
       <div
         className="sky-cam"
         style={{ transform: camera }}
@@ -327,6 +337,8 @@ export function SkyFloor({
               className="sky-desk"
               style={{ top: desk.top, left: desk.left }}
               title={persona(desk.code)}
+              aria-label={`${persona(desk.code)} · ${desk.code} desk`}
+              aria-haspopup="dialog"
               aria-pressed={selected === desk.code}
               onClick={() => onDesk(desk.code)}
             >
@@ -360,6 +372,8 @@ export function SkyFloor({
               >
                 <button
                   type="button"
+                  aria-label={`${member.name} ${member.role}`}
+                  aria-haspopup="dialog"
                   aria-pressed={selected === member.code}
                   onClick={() => {
                     onDesk(member.code);
@@ -404,6 +418,8 @@ export function SkyFloor({
             type="button"
             className="boss"
             title={persona("SUPERVISOR-01")}
+            aria-label="Roads · SUPERVISOR-01 desk"
+            aria-haspopup="dialog"
             aria-pressed={selected === "SUPERVISOR-01"}
             onClick={() => onDesk("SUPERVISOR-01")}
           >

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { HOSTED_BUILD } from "../api/base";
 import { apiGet, apiPost } from "../api/client";
+import { SignOutButton } from "../auth/SignOutButton";
 import {
   type AgentCode,
   type AgentDesk,
@@ -22,9 +22,12 @@ import { Icon } from "../sanctum/ui/Icon";
 import { LogPanel, type SanctumLog } from "../sanctum/ui/LogPanel";
 import { SkyFloor } from "../sanctum/ui/SkyFloor";
 import { nextBoardroom } from "../sanctum/wednesday";
+import { isCompactLayout, useCompactLayout } from "../sanctum/useCompactLayout";
 import {
   type CameraName,
   type RailId,
+  COMPACT_VIEW_STORAGE_KEY,
+  VIEW_STORAGE_KEY,
   SHOTS,
   SKY_VIEW,
   type Shot,
@@ -43,6 +46,7 @@ const NAV = [
   { to: "/research", label: "Research", icon: "book" },
   { to: "/treasury", label: "Treasury", icon: "vault" },
   { to: "/worldview", label: "Worldview", icon: "globe" },
+  { to: "/settings", label: "Settings", icon: "gear" },
 ] as const;
 
 const RAIL = [
@@ -140,16 +144,20 @@ function readSidebarCollapsed(): boolean {
 
 function readInitialView() {
   try {
-    return loadView(window.localStorage);
+    return loadView(window.localStorage, isCompactLayout() ? COMPACT_VIEW_STORAGE_KEY : VIEW_STORAGE_KEY);
   } catch {
-    return SKY_VIEW;
+    return isCompactLayout() ? { ...SKY_VIEW, rail: "agents" as const } : SKY_VIEW;
   }
 }
 
 export function SanctumPage() {
+  const compact = useCompactLayout();
   const [view] = useState(readInitialView);
   const [rail, setRail] = useState<RailId>(view.rail);
   const [navCollapsed, setNavCollapsed] = useState(readSidebarCollapsed);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const [statusOpen, setStatusOpen] = useState(false);
   const [shot, setShot] = useState<Shot>(view.shot);
   const [camera, setCamera] = useState<CameraName>(view.camera);
   const [selected, setSelected] = useState<AgentCode>("SUPERVISOR-01");
@@ -158,15 +166,19 @@ export function SanctumPage() {
   const [agents, setAgents] = useState<AgentDesk[] | null>(null);
   const [personas, setPersonas] = useState(PERSONAS);
   const [logs, setLogs] = useState<SanctumLog[]>([]);
-  const [health, setHealth] = useState<string>("unread");
-  const [claude, setClaude] = useState("disconnected");
+  const [health, setHealth] = useState<string>("checking");
+  const [claude, setClaude] = useState("checking");
+  const [alpaca, setAlpaca] = useState("checking");
+  const [liveBroker, setLiveBroker] = useState("checking");
   const [mode, setMode] = useState("unknown");
-  const [speechOrigin, setSpeechOrigin] = useState("simulated");
+  const [speechOrigin, setSpeechOrigin] = useState("checking");
   const [clock, setClock] = useState("");
   const [boardroom, setBoardroom] = useState(() => nextBoardroom(new Date()));
   const [following, setFollowing] = useState(false);
   const [monitorFollow, setMonitorFollow] = useState<string | null>(null);
   const [activity, setActivity] = useState<Record<string, string>>({});
+  const [onlineAgents, setOnlineAgents] = useState<number | null>(null);
+  const [activeTasks, setActiveTasks] = useState<number | null>(null);
   const [taskNotes, setTaskNotes] = useState<{ id: string; text: string }[]>([]);
   const [acked, setAcked] = useState<string[]>([]);
   const [deskLine, setDeskLine] = useState("Desk status unread.");
@@ -182,11 +194,11 @@ export function SanctumPage() {
 
   useEffect(() => {
     try {
-      saveView(window.localStorage, { rail, camera, shot });
+      saveView(window.localStorage, { rail, camera, shot }, compact ? COMPACT_VIEW_STORAGE_KEY : VIEW_STORAGE_KEY);
     } catch {
       // Storage can be blocked. The choice still applies for this visit.
     }
-  }, [rail, camera, shot]);
+  }, [rail, camera, shot, compact]);
 
   useEffect(() => {
     let stop = false;
@@ -203,8 +215,14 @@ export function SanctumPage() {
             next[agent.agent_code] = agent.heartbeat_fresh ? agent.lifecycle : "offline";
           }
           setActivity(next);
+          setOnlineAgents(body.agents.filter((agent) => agent.heartbeat_fresh).length);
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!stop) {
+            setOnlineAgents(null);
+            setActivity({});
+          }
+        });
       void apiGet<{ tasks: { id: string; assignee_code: string; subject: string; status: string }[] }>(
         "/api/v1/comms/tasks",
       )
@@ -212,6 +230,7 @@ export function SanctumPage() {
           if (stop) {
             return;
           }
+          setActiveTasks(body.tasks.filter((task) => task.status === "queued" || task.status === "running").length);
           setTaskNotes(
             body.tasks
               .filter((task) => task.status === "blocked" || task.status === "failed" || task.status === "completed")
@@ -222,7 +241,7 @@ export function SanctumPage() {
               })),
           );
         })
-        .catch(() => undefined);
+        .catch(() => { if (!stop) setActiveTasks(null); });
       void apiGet<{ desks: DeskRun[] }>(
         "/api/v1/desks/runs",
       )
@@ -268,36 +287,6 @@ export function SanctumPage() {
           setRegistryDown(true);
         }
       });
-    void apiGet<{
-      claude?: string;
-      connected?: boolean;
-      speech_origin?: string;
-    }>("/api/v1/inference/language")
-      .then((body) => {
-        if (cancelled) {
-          return;
-        }
-        if (body.connected === true && body.claude === "connected" && body.speech_origin === "model_generated") {
-          setClaude("connected");
-          setSpeechOrigin("model_generated");
-          return;
-        }
-        setClaude("disconnected");
-        setSpeechOrigin("simulated");
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setClaude("disconnected");
-          setSpeechOrigin("simulated");
-        }
-      });
-    void apiGet<{ runtime_mode?: unknown }>("/api/v1/providers/posture")
-      .then((body) => {
-        if (!cancelled && (body.runtime_mode === "development" || body.runtime_mode === "paper")) {
-          setMode(body.runtime_mode);
-        }
-      })
-      .catch(() => undefined);
     void apiGet<{ personas?: Record<string, string> }>("/api/v1/inference/posture")
       .then((body) => {
         if (!cancelled && body.personas) {
@@ -305,17 +294,6 @@ export function SanctumPage() {
         }
       })
       .catch(() => undefined);
-    void apiGet<SystemStatusResponse>("/api/v1/system/status")
-      .then((body) => {
-        if (!cancelled) {
-          setHealth(body.database === "up" ? "Database up" : "Database down");
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setHealth("unread");
-        }
-      });
     void apiGet<AuditLogListResponse>("/api/v1/audit/log")
       .then((body) => {
         if (cancelled) {
@@ -335,6 +313,82 @@ export function SanctumPage() {
     return () => {
       cancelled = true;
       window.clearInterval(clockId);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    let generation = 0;
+    let activeController: AbortController | null = null;
+    let deadline: number | undefined;
+    const unavailableProviders = () => {
+      setClaude("unavailable");
+      setSpeechOrigin("unavailable");
+      setAlpaca("unavailable");
+    };
+    const unavailablePlatform = () => {
+      setHealth("unread");
+      setMode("unknown");
+      setLiveBroker("unavailable");
+    };
+    const refresh = () => {
+      const requestGeneration = ++generation;
+      activeController?.abort();
+      window.clearTimeout(deadline);
+      const controller = new AbortController();
+      activeController = controller;
+      let providersPending = true;
+      let platformPending = true;
+      const current = () => !cancelled && requestGeneration === generation;
+      const acceptsResult = () => current() && !controller.signal.aborted;
+      deadline = window.setTimeout(() => {
+        if (!current()) return;
+        controller.abort();
+        // Mark stale values even if a stalled transport does not reject on abort.
+        if (providersPending) unavailableProviders();
+        if (platformPending) unavailablePlatform();
+      }, 10_000);
+
+      const providers = apiGet<{
+        claude?: string;
+        connected?: boolean;
+        speech_origin?: string;
+        alpaca_paper?: string;
+      }>("/api/v1/inference/language", { signal: controller.signal })
+        .then((body) => {
+          if (!acceptsResult()) return;
+          setAlpaca(body.alpaca_paper === "connected" ? "connected" : body.alpaca_paper === "disconnected" ? "disconnected" : "unavailable");
+          const connected = body.connected === true && body.claude === "connected" && body.speech_origin === "model_generated";
+          setClaude(connected ? "connected" : body.claude === "disconnected" && body.connected === false ? "disconnected" : "unavailable");
+          setSpeechOrigin(connected ? "model_generated" : body.speech_origin === "simulated" ? "simulated" : "unavailable");
+        })
+        .catch(() => { if (acceptsResult()) unavailableProviders(); })
+        .finally(() => { providersPending = false; });
+      const platform = apiGet<SystemStatusResponse>("/api/v1/system/status", { signal: controller.signal })
+        .then((body) => {
+          if (!acceptsResult()) return;
+          setHealth(body.database === "up" ? "Database up" : "Database down");
+          setMode(body.trading_mode === "paper" ? "paper" : "unknown");
+          setLiveBroker(body.live_broker === "disabled" ? "disabled" : "unknown");
+        })
+        .catch(() => { if (acceptsResult()) unavailablePlatform(); })
+        .finally(() => { platformPending = false; });
+      void Promise.allSettled([providers, platform]).then(() => {
+        if (current()) window.clearTimeout(deadline);
+      });
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    refresh();
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      activeController?.abort();
+      window.clearTimeout(deadline);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
@@ -398,9 +452,11 @@ export function SanctumPage() {
             time: ago(message.timestamp, clock0),
           }));
   const showFloor =
-    rail === "sky" || rail === "floor" || rail === "cameras" || rail === "boardroom" || rail === "talk";
+    rail === "sky" || rail === "floor" || rail === "cameras" || rail === "boardroom" || (!compact && rail === "talk");
   const healthy = health === "Database up";
-  const agencyLabel = registryDown ? "Registry unavailable" : agents ? "Operational" : "Checking";
+  const platformLabel = healthy ? "Platform online" : health === "checking" ? "Checking status" : health === "Database down" ? "Service issue" : "Status unavailable";
+  const agencyLabel = registryDown ? "Registry unavailable" : agents ? "Registry connected" : "Checking registry";
+  const workspaceViews = compact ? [RAIL[2], RAIL[0], RAIL[3], RAIL[6], RAIL[4], RAIL[1], RAIL[5], RAIL[7]] : RAIL;
 
   // A plain function, not a component: a component declared here would remount the chat on every render.
   function deskDetail(floating: boolean) {
@@ -422,9 +478,9 @@ export function SanctumPage() {
   }
 
   return (
-    <div className={navCollapsed ? "sanctum is-nav-collapsed" : "sanctum"}>
-      <a className="skip-link" href="#sanctum-floor">
-        Skip to floor
+    <div className={`sanctum${navCollapsed ? " is-nav-collapsed" : ""}${compact ? " is-compact" : ""}`}>
+      <a className="skip-link" href="#sanctum-content">
+        Skip to workspace
       </a>
       <header className="sx-top">
         <div className="sx-brand-capsule">
@@ -434,7 +490,7 @@ export function SanctumPage() {
             </span>
             VEYTRIX
           </Link>
-          <button
+          {!compact ? <button
             type="button"
             className="sx-collapse"
             aria-expanded={!navCollapsed}
@@ -455,20 +511,39 @@ export function SanctumPage() {
             >
               <path d={navCollapsed ? "m9 6 6 6-6 6" : "m15 6-6 6 6 6"} />
             </svg>
-          </button>
+          </button> : null}
         </div>
-        <nav aria-label="Sanctum" className="sx-nav">
+        {compact ? (
+          <button
+            ref={menuTrigger}
+            type="button"
+            className="sx-nav-toggle"
+            aria-expanded={mobileNavOpen}
+            aria-controls="sanctum-navigation"
+            onClick={() => setMobileNavOpen((open) => !open)}
+          >
+            <Icon name="grid" />
+            {mobileNavOpen ? "Close menu" : "Menu"}
+          </button>
+        ) : null}
+        <nav id="sanctum-navigation" aria-label="Sanctum" className="sx-nav" hidden={compact && !mobileNavOpen} onKeyDown={(event) => {
+          if (compact && event.key === "Escape") {
+            setMobileNavOpen(false);
+            menuTrigger.current?.focus();
+          }
+        }}>
           {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to}>
+            <NavLink key={item.to} to={item.to} onClick={() => setMobileNavOpen(false)}>
               <Icon name={item.icon} />
               {item.label}
             </NavLink>
           ))}
+          <SignOutButton />
         </nav>
         <div className="sx-meta">
-          <span className="sx-pill">
-            <i className="led" />
-            Paper
+          <span className={`sx-pill${healthy ? "" : " is-pending"}`}>
+            <i className={`led${healthy ? "" : " tone-amber"}`} aria-hidden="true" />
+            {healthy ? "Online" : health === "checking" ? "Checking status" : "Status unavailable"}
           </span>
           <span className="sx-view-label">
             <Icon name="camera" />
@@ -478,13 +553,28 @@ export function SanctumPage() {
         </div>
       </header>
 
-      <div className={navCollapsed ? "sx-body is-nav-collapsed" : "sx-body"}>
-        <nav id="sanctum-views" aria-label="Sanctum views" className="sx-rail" hidden={navCollapsed}>
+      <section className="sx-workspace-heading" aria-label="Workspace overview">
+        <div>
+          <p className="sx-eyebrow">Your research workspace</p>
+          <h1>Sanctum <span>{RAIL.find((item) => item.id === rail)?.label}</span></h1>
+        </div>
+        <div className="sx-workspace-actions">
+          <span className="sx-paper-label">{mode === "paper" ? "Paper trading" : "Trading status pending"}</span>
+          {compact ? (
+            <button type="button" className="vx-btn" aria-controls="sanctum-status" aria-expanded={statusOpen} onClick={() => setStatusOpen((open) => !open)}>
+              {statusOpen ? "Hide status" : "Workspace status"}
+            </button>
+          ) : null}
+        </div>
+      </section>
+
+      <div className={!compact && navCollapsed ? "sx-body is-nav-collapsed" : "sx-body"}>
+        <nav id="sanctum-views" aria-label="Sanctum views" className="sx-rail" hidden={!compact && navCollapsed}>
           <div className="sx-kicker">
             <Icon name="home" />
             Sanctum
           </div>
-          {RAIL.map((item) => (
+          {workspaceViews.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -510,11 +600,12 @@ export function SanctumPage() {
           ))}
         </nav>
 
-        <main className="sx-main">
+        <main id="sanctum-content" tabIndex={-1} className={`sx-main${showFloor ? " has-floor" : ""}`}>
+          {showFloor && compact ? <p className="sx-floor-hint">Swipe to explore the floor. Choose Agent List for all desk details.</p> : null}
           {showFloor ? (
             <SkyFloor
               shot={shot}
-              persona={(code) => personas[code] ?? "Desk"}
+              persona={(code) => personas[code] ?? deskIdentity(code).name}
               selected={deskOpen ? selected : null}
               onDesk={(code) => {
                 setSelected(code);
@@ -528,6 +619,7 @@ export function SanctumPage() {
                 comms.speakLast(code);
               }}
               activity={activity}
+              compact={compact}
             />
           ) : null}
           {showFloor && taskNotes.some((note) => !acked.includes(note.id)) ? (
@@ -560,14 +652,14 @@ export function SanctumPage() {
             </p>
           ) : null}
           {showFloor && rail === "cameras" ? (
-            <p className="floor-caption">Cameras frame the floor. Pan and zoom stay on the floor. No order is sent.</p>
+            <p className="floor-caption">Use the camera controls in Workspace status to pan and zoom.</p>
           ) : null}
           {showFloor && rail === "boardroom" ? (
             <aside className="floor-note">
               <h2>Wednesday boardroom</h2>
               <p>{boardroom}</p>
               <p>
-                Convene a session from Conversations. No calendar event is created. No order is sent.
+                Open Conversations to start a research session. This schedule does not create a calendar event.
               </p>
               <ul>
                 {rosterRows.map((row) => (
@@ -584,40 +676,40 @@ export function SanctumPage() {
             <div id="sanctum-floor" className="alt-view alt-grid">
               <div>
                 <h2>Agent list</h2>
-                <p className="sx-note">Ten desks. None can trade. No order is sent.</p>
+                <p className="sx-note">Choose a desk to review its work or start a conversation.</p>
                 <ul className="roster">
                   {rosterRows.map((row) => (
                     <li key={row.code}>
                       <button
                         type="button"
                         className="roster-btn"
-                        aria-pressed={selected === row.code}
+                        aria-pressed={deskOpen && selected === row.code}
+                        aria-haspopup="dialog"
                         onClick={() => {
                           setSelected(row.code);
                           setDeskOpen(true);
                         }}
                       >
                         <strong>{row.name}</strong>
-                        <span>{row.code}</span>
-                        <span>{row.role}</span>
-                        <span>Status {row.status}</span>
+                        <span className="roster-code">{row.code}</span>
+                        <span className="roster-role">{row.role}</span>
+                        <span className="roster-status"><i className={`led${activity[row.code] && activity[row.code] !== "offline" ? "" : " tone-amber"}`} aria-hidden="true" />{activity[row.code] ?? "Status pending"}</span>
                       </button>
                     </li>
                   ))}
                 </ul>
-                <p className="sx-note">Orders, signing, and transfers stay refused.</p>
               </div>
-              {deskDetail(false)}
+              {deskOpen ? deskDetail(compact) : <div className="sx-desk-empty"><Icon name="users" /><h2>Your team, one conversation away</h2><p>Open any desk to see its transcript and ask a question. Research and simulated trading stay clearly labelled.</p></div>}
             </div>
           ) : null}
 
           {rail === "activity" ? (
             <div id="sanctum-floor" className="alt-view">
-              <h2>Live activity feed</h2>
+              <h2>Agency activity</h2>
               <FeedList lines={feedLines} />
               <h2 className="view-gap">{OWN_RECORDS} audit</h2>
               {auditLines.length === 0 ? (
-                <p className="sx-note">No audit rows yet. No order is sent.</p>
+                <p className="sx-note">No audit records yet.</p>
               ) : (
                 <FeedList lines={auditLines} />
               )}
@@ -626,6 +718,7 @@ export function SanctumPage() {
 
           {rail === "talk" ? (
             <aside className="cx-drawer" aria-label="Conversations">
+              <button type="button" className="vx-btn cx-drawer-close" onClick={() => { setMonitorFollow(null); setRail("agents"); }}>Back to agent list</button>
               <ConversationMonitor comms={comms} onFollowAgent={setMonitorFollow} />
             </aside>
           ) : null}
@@ -633,7 +726,7 @@ export function SanctumPage() {
           {rail === "logs" ? (
             <div id="sanctum-floor" className="alt-view">
               <h2>Audit log</h2>
-              <p className="sx-note">{OWN_RECORDS} size rows only. No payment log is invented. No order is sent.</p>
+              <p className="sx-note">Sizing calculations from your research records.</p>
               {logs.length === 0 ? (
                 <p className="sx-note">No audit rows yet.</p>
               ) : (
@@ -643,12 +736,12 @@ export function SanctumPage() {
           ) : null}
         </main>
 
-        <aside className="sx-side">
+        <aside id="sanctum-status" aria-label="Workspace status" className="sx-side" hidden={compact && !statusOpen}>
           <div className="sx-title">
             <Icon name="bars" />
             <div>
-              <h1>Sanctum — Sky View</h1>
-              <p>Live Agency Operations</p>
+              <h2>Workspace status</h2>
+              <p>{platformLabel}</p>
             </div>
           </div>
           <section className="sx-block">
@@ -659,55 +752,48 @@ export function SanctumPage() {
             </p>
             <dl className="sx-stats">
               <div>
-                <i className="led" />
-                <dt>Agents Online</dt>
+                <dt><i className="led" aria-hidden="true" /> Agents online</dt>
                 <dd>
-                  {registered} / 10
+                  {onlineAgents === null ? "Unknown" : `${onlineAgents} / ${registered || 10}`}
                 </dd>
               </div>
               <div>
-                <i className="led tone-amber" />
-                <dt>Active Tasks</dt>
-                <dd>0</dd>
+                <dt><i className="led tone-amber" aria-hidden="true" /> Active Tasks</dt>
+                <dd>{activeTasks === null ? "Unknown" : activeTasks}</dd>
               </div>
               <div>
-                <i className="led tone-amber" />
-                <dt>Trades (Paper)</dt>
-                <dd>0</dd>
+                <dt><i className="led tone-amber" aria-hidden="true" /> Registered desks</dt>
+                <dd>{agents ? registered : registryDown ? "Unavailable" : "Checking"}</dd>
               </div>
               <div>
-                <i className={`led ${registryDown ? "tone-red" : ""}`} />
-                <dt>Alerts</dt>
-                <dd>{registryDown ? "1" : "0"}</dd>
+                <dt><i className={`led ${registryDown ? "tone-red" : ""}`} aria-hidden="true" /> Task updates</dt>
+                <dd>{activeTasks === null ? "Unknown" : taskNotes.filter((note) => !acked.includes(note.id)).length}</dd>
               </div>
             </dl>
-            <p className="sx-note" style={{ marginTop: 6 }}>
-              No order is sent.
-            </p>
           </section>
-          <section className="sx-block" aria-label="Environment">
-            <h2>Environment</h2>
-            <ul className="sx-zones">
-              <li className="sx-zone">Mode: {mode}</li>
-              <li className="sx-zone">Model speech: {speechOrigin}</li>
-              <li className="sx-zone">Claude: {claude}</li>
-              <li className="sx-zone">Orders: simulated</li>
-              <li className="sx-zone">Alpaca paper: disconnected</li>
-              <li className="sx-zone">Live: disabled</li>
-            </ul>
-            <p className="sx-note">Stored record answers stay labelled from the ledger. No order is sent.</p>
+          <section className="sx-block" aria-label="Connections and trading">
+            <h2>Connections &amp; trading</h2>
+            <dl className="sx-connections">
+              <div><dt>Platform</dt><dd>{healthy ? "Online" : health === "checking" ? "Checking" : "Unavailable"}</dd></div>
+              <div><dt>Trading mode</dt><dd>{mode}</dd></div>
+              <div><dt>Claude</dt><dd>{claude}</dd></div>
+              <div><dt>Model speech</dt><dd>{speechOrigin === "model_generated" ? "AI generated" : speechOrigin}</dd></div>
+              <div><dt>Alpaca paper</dt><dd>{alpaca}</dd></div>
+              <div><dt>Live brokerage</dt><dd>{liveBroker}</dd></div>
+            </dl>
+            <p className="sx-note">Orders are simulated. Each reply identifies its source.</p>
           </section>
           <section className="sx-block">
-            <h2>Live Activity Feed</h2>
+            <h2>Recent activity</h2>
             <FeedList lines={feedLines} />
             <p className="sx-note" style={{ marginTop: 6 }}>
               {comms.available
                 ? comms.realtime === "not_configured"
-                  ? "Stored messages only. Realtime is not configured."
+                  ? "Saved messages · updates by polling"
                   : comms.realtime === "connected"
-                    ? "Stored messages only. Realtime doorbell connected."
-                    : "Stored messages only. Realtime is not connected; polling."
-                : `Conversation API unavailable. ${HOSTED_BUILD ? "No message was invented." : "Restart the API from this branch."}`}
+                    ? "Saved messages · realtime connected"
+                    : "Saved messages · updates by polling"
+                : "Conversations are temporarily unavailable."}
             </p>
           </section>
           <section className="sx-block">
@@ -767,7 +853,7 @@ export function SanctumPage() {
             </div>
           </section>
           <section className="sx-block">
-            <h2>Floor Zones (One Floor)</h2>
+            <h2>Floor zones</h2>
             <ul className="sx-zones">
               {ZONES.map((zone) => (
                 <li key={zone.label} className="sx-zone">
@@ -788,7 +874,7 @@ export function SanctumPage() {
             <p className="sx-k">SUPERVISOR-01 · AI Commander</p>
             <p className="sx-live">
               <i className="led" />
-              Active
+              {activity["SUPERVISOR-01"] ?? "Status pending"}
             </p>
           </div>
         </div>
@@ -816,7 +902,7 @@ export function SanctumPage() {
                 <i key={index} className={healthy ? "on" : ""} />
               ))}
             </div>
-            <strong>{healthy ? "100%" : health === "Database down" ? "Down" : "unread"}</strong>
+            <strong>{healthy ? "Online" : health === "Database down" ? "Service issue" : "Unknown"}</strong>
           </div>
         </div>
         <div className="sx-count">
@@ -824,7 +910,7 @@ export function SanctumPage() {
           <div>
             <p className="sx-k">AI Agents</p>
             <strong>
-              {registered} / 10 Online
+              {onlineAgents === null ? "Status pending" : `${onlineAgents} / ${registered || 10} online`}
             </strong>
           </div>
         </div>
@@ -835,14 +921,11 @@ export function SanctumPage() {
             Simulation (Paper)
           </p>
         </div>
-        <Link to="/settings" className="sx-gear" aria-label="Settings">
-          <Icon name="gear" />
-        </Link>
       </footer>
 
       {registryDown ? (
         <p className="vx-alert sx-alert" role="alert">
-          Agent registry is unavailable. No desk was invented. No order was sent.
+          Agent status is temporarily unavailable. Your workspace remains accessible.
         </p>
       ) : null}
     </div>

@@ -191,7 +191,7 @@ describe("sanctum route", () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole("heading", { name: "Sanctum — Sky View" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sanctum Sky View" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sanctum" })).toHaveAttribute("href", "/sanctum");
     for (const code of AGENT_CODES) {
       expect(screen.getAllByText(code).length).toBeGreaterThan(0);
@@ -203,7 +203,6 @@ describe("sanctum route", () => {
       "Frame the trading desks. No order is sent.",
     );
     expect(screen.queryByRole("button", { name: /order|enable|sign|withdraw|topstep/i })).not.toBeInTheDocument();
-    expect(screen.getAllByText("Paper").length).toBeGreaterThan(0);
     expect(screen.getByText("Simulation (Paper)")).toBeInTheDocument();
     // The scripted placeholder lines were removed. The feed shows stored messages only.
     expect(screen.queryByText(/Scanning intraday setups/)).not.toBeInTheDocument();
@@ -218,6 +217,6 @@ describe("sanctum route", () => {
     for (const name of ["Roads", "Dayvid", "Vex", "Nyx", "Cipher", "Lyra", "Astra", "Aegis", "Midas", "Futures"]) {
       expect(screen.getAllByText(name).length).toBeGreaterThan(0);
     }
-    expect(screen.getAllByText(/No order is sent/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Orders are simulated/)).toBeInTheDocument();
   });
 });

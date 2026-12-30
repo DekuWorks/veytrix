@@ -104,7 +104,7 @@ function DeskList() {
   return (
     <div className="vx-page">
       <div>
-        <p className="text-sm font-semibold text-jade">Denied</p>
+        <p className="text-sm font-semibold text-jade">Trading rights denied</p>
         <h1 className="vx-title">Agency</h1>
         <p className="vx-lede">{AGENCY_NOTICE}</p>
       </div>
@@ -113,29 +113,31 @@ function DeskList() {
         {registry.status === "loading" ? <p className="text-sm text-muted">Loading desks.</p> : null}
         {registry.status === "unavailable" ? <p className="text-sm text-muted">{REGISTRY_DOWN}</p> : null}
         {registry.status === "ready" ? (
-          <table className="w-full border-collapse text-sm">
-            <caption className="sr-only">Desks. Trading rights are denied.</caption>
-            <thead>
-              <tr className="border-b border-line text-left text-muted">
-                <th className="py-2 pr-4 font-medium">Desk</th>
-                <th className="py-2 pr-4 font-medium">Name</th>
-                <th className="py-2 pr-4 font-medium">Status</th>
-                <th className="py-2 font-medium">Rights</th>
-              </tr>
-            </thead>
-            <tbody>
-              {registry.agents.map((agent) => (
-                <tr key={agent.code} className="border-b border-line">
-                  <td className="py-2 pr-4">
-                    <Link to={`/agency/${agent.code}`}>{agent.code}</Link>
-                  </td>
-                  <td className="py-2 pr-4">{agent.display_name}</td>
-                  <td className="py-2 pr-4">{agent.status}</td>
-                  <td className="py-2">Denied</td>
+          <div className="vx-table-scroll" role="region" aria-label="Trading desk permissions" tabIndex={0}>
+            <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">Desks. Trading rights are denied.</caption>
+              <thead>
+                <tr className="border-b border-line text-left text-muted">
+                  <th scope="col" className="py-2 pr-4 font-medium">Desk</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">Name</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">Registry status</th>
+                  <th scope="col" className="py-2 font-medium">Trading rights</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {registry.agents.map((agent) => (
+                  <tr key={agent.code} className="border-b border-line">
+                    <td className="py-2 pr-4">
+                      <Link to={`/agency/${agent.code}`}>{agent.code}</Link>
+                    </td>
+                    <td className="py-2 pr-4">{agent.display_name}</td>
+                    <td className="py-2 pr-4">{agent.status}</td>
+                    <td className="py-2">Denied</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : null}
       </section>
     </div>
@@ -181,7 +183,7 @@ function DeskRead({ code }: { code: string }) {
   return (
     <div className="vx-page">
       <div>
-        <p className="text-sm font-semibold text-jade">Denied</p>
+        <p className="text-sm font-semibold text-jade">Trading rights denied</p>
         <h1 className="vx-title">Desk</h1>
         <p className="vx-lede">{AGENCY_NOTICE}</p>
         <p className="mt-3 text-sm">
@@ -197,26 +199,28 @@ function DeskRead({ code }: { code: string }) {
         <section aria-label="Desk detail" className="max-w-xl space-y-4 text-sm">
           <h2 className="vx-section-title">{desk.code}</h2>
           <p>{desk.display_name}</p>
-          <p>Status {desk.status}</p>
-          <p>Rights denied. This desk is not running.</p>
+          <p>Registry status: {desk.status}</p>
+          <p>Trading rights are denied for this registry entry.</p>
           <p>{desk.notes}</p>
-          <table className="w-full border-collapse">
-            <caption className="sr-only">Denied tools. None of these can be turned on here.</caption>
-            <thead>
-              <tr className="border-b border-line text-left text-muted">
-                <th className="py-2 pr-4 font-medium">Tool</th>
-                <th className="py-2 font-medium">Effect</th>
-              </tr>
-            </thead>
-            <tbody>
-              {desk.tools.map((tool) => (
-                <tr key={tool.tool_name} className="border-b border-line">
-                  <td className="py-2 pr-4 font-mono">{tool.tool_name}</td>
-                  <td className="py-2">Deny</td>
+          <div className="vx-table-scroll" role="region" aria-label="Desk tool permissions" tabIndex={0}>
+            <table className="w-full border-collapse">
+              <caption className="sr-only">Denied tools. None of these can be turned on here.</caption>
+              <thead>
+                <tr className="border-b border-line text-left text-muted">
+                  <th scope="col" className="py-2 pr-4 font-medium">Tool</th>
+                  <th scope="col" className="py-2 font-medium">Effect</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {desk.tools.map((tool) => (
+                  <tr key={tool.tool_name} className="border-b border-line">
+                    <td className="py-2 pr-4 font-mono">{tool.tool_name}</td>
+                    <td className="py-2">Deny</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ) : null}
     </div>

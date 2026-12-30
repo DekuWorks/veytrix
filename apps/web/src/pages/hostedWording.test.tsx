@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +68,9 @@ function answer(diagnostics: unknown, runtimeMode: string) {
     if (path.endsWith("/providers/posture")) {
       return Promise.resolve({ runtime_mode: runtimeMode });
     }
+    if (path.endsWith("/inference/language")) {
+      return Promise.resolve({ claude: "disconnected", connected: false, speech_origin: "simulated" });
+    }
     return Promise.reject(new Error("offline"));
   });
 }
@@ -132,7 +135,7 @@ describe("hosted wording", () => {
 
   it.each([
     ["Activity", "Veytrix audit"],
-    ["Logs", /^Veytrix size rows only\./],
+    ["Logs", "Sizing calculations from your research records."],
   ])("labels stored rows as Veytrix's own under %s", (rail, text) => {
     show(<SanctumPage />);
     fireEvent.click(screen.getByRole("button", { name: rail }));
@@ -148,10 +151,13 @@ describe("hosted wording", () => {
 });
 
 describe("overview build posture", () => {
-  it("describes the hosted paper build from the API", async () => {
+  it("separates the online platform from paper trading and disconnected AI", async () => {
     show(<OverviewPage />);
-    expect(await screen.findByText("Login on")).toBeInTheDocument();
-    expect(screen.getByText(/^Hosted paper build\. The cards below/)).toBeInTheDocument();
+    expect(await screen.findByText("Protected")).toBeInTheDocument();
+    expect(screen.getByText("Online")).toBeInTheDocument();
+    expect(screen.getByText("Paper")).toBeInTheDocument();
+    expect(screen.getByText("Needs setup")).toBeInTheDocument();
+    expect(screen.getByText(/^Veytrix is online\./)).toBeInTheDocument();
     expect(screen.queryByText("Not configured")).not.toBeInTheDocument();
   });
 
@@ -160,7 +166,7 @@ describe("overview build posture", () => {
     show(<OverviewPage />);
     expect(await screen.findByText("Not configured")).toBeInTheDocument();
     expect(screen.getByText("Loopback binding is not a login.")).toBeInTheDocument();
-    expect(screen.getByText(/^Local posture for this build\. The cards below/)).toBeInTheDocument();
+    expect(screen.getByText("Your local research workspace.")).toBeInTheDocument();
   });
 
   it.each([
@@ -173,28 +179,55 @@ describe("overview build posture", () => {
       answer(diagnostics, "paper");
     }
     show(<OverviewPage />);
-    expect(await screen.findByText("Unknown")).toBeInTheDocument();
-    expect(screen.getByText(/^The state of this build is unknown\./)).toBeInTheDocument();
-    expect(screen.queryByText("Login on")).not.toBeInTheDocument();
+    await screen.findByText(/^Your connection could not be confirmed\./);
+    const platform = screen.getByRole("heading", { name: "Platform" }).closest("article");
+    expect(within(platform!).getByText("Unknown")).toBeInTheDocument();
+    expect(screen.queryByText("Online")).not.toBeInTheDocument();
+    expect(screen.queryByText("Protected")).not.toBeInTheDocument();
     expect(screen.queryByText("Loopback binding is not a login.")).not.toBeInTheDocument();
   });
-});
 
-describe("sanctum mode", () => {
-  it("shows the mode the API runs in, and unknown without an answer", async () => {
-    show(<SanctumPage />);
-    expect(screen.getByText("Mode: unknown")).toBeInTheDocument();
-    expect(await screen.findByText("Mode: paper")).toBeInTheDocument();
-    cleanup();
+  it("reports a database outage without claiming the platform is fully online", async () => {
+    const normal = vi.mocked(apiGet).getMockImplementation()!;
+    vi.mocked(apiGet).mockImplementation((path: string) => path.endsWith("/ready")
+      ? Promise.resolve({ status: "unavailable", database: "down" })
+      : normal(path));
+    show(<OverviewPage />);
+    expect(await screen.findByText("Needs attention")).toBeInTheDocument();
+    expect(screen.queryByText("Online")).not.toBeInTheDocument();
+    expect(screen.getByText("Paper")).toBeInTheDocument();
+  });
 
-    answer(LOCAL, "development");
-    show(<SanctumPage />);
-    expect(await screen.findByText("Mode: development")).toBeInTheDocument();
-    cleanup();
-
-    answer(HOSTED, "live");
-    show(<SanctumPage />);
-    await vi.waitFor(() => expect(apiGet).toHaveBeenCalledWith("/api/v1/providers/posture"));
-    expect(screen.getByText("Mode: unknown")).toBeInTheDocument();
+  it("does not let an older successful check replace a newer connection failure", async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveOldHealth!: (value: unknown) => void;
+      let resolveOldAi!: (value: unknown) => void;
+      const oldHealth = new Promise((resolve) => { resolveOldHealth = resolve; });
+      const oldAi = new Promise((resolve) => { resolveOldAi = resolve; });
+      const normal = vi.mocked(apiGet).getMockImplementation()!;
+      let healthCalls = 0;
+      let aiCalls = 0;
+      vi.mocked(apiGet).mockImplementation((path: string) => {
+        if (path.endsWith("/health") && !path.includes("market")) {
+          return ++healthCalls === 1 ? oldHealth : Promise.reject(new Error("offline"));
+        }
+        if (path.endsWith("/inference/language")) {
+          return ++aiCalls === 1 ? oldAi : Promise.reject(new Error("offline"));
+        }
+        return normal(path);
+      });
+      show(<OverviewPage />);
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(screen.getByText(/^Your connection could not be confirmed\./)).toBeInTheDocument();
+      await act(async () => {
+        resolveOldHealth({ status: "ok" });
+        resolveOldAi({ claude: "connected", connected: true, speech_origin: "model_generated" });
+      });
+      expect(screen.queryByText("Online")).not.toBeInTheDocument();
+      expect(screen.queryByText("Connected")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
