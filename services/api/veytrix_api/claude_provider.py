@@ -10,12 +10,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
-from typing import Literal
+from collections import deque
+from dataclasses import dataclass, replace
+from decimal import Decimal
+from threading import Lock
+from typing import TYPE_CHECKING, Literal
 
 from veytrix_api.comms import roster
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 DEFAULT_MODEL = "claude-haiku-4-5"
@@ -24,6 +31,7 @@ TIMEOUT_SECONDS = 20
 MAX_CALLS = 6
 SPEND_CAP_USD = 0.05
 CALL_USD = 0.01
+BUDGET_WINDOW_SECONDS = 24 * 60 * 60
 SpeechOrigin = Literal["simulated", "model_generated"]
 ClaudeState = Literal["connected", "disconnected"]
 _INVENTED = re.compile(
@@ -88,6 +96,8 @@ class Speech:
     input_tokens: int | None = None
     output_tokens: int | None = None
     networked: bool = False
+    budget_reserved: bool = False
+    status_recorded: bool = False
 
 
 @dataclass(frozen=True)
@@ -110,15 +120,35 @@ class Probe:
 
 
 _cached: Probe | None = None
-_calls = 0
-_spent = 0.0
+_call_times: deque[float] = deque()
+_budget_lock = Lock()
 
 
 def reset() -> None:
-    global _cached, _calls, _spent
+    global _cached
     _cached = None
-    _calls = 0
-    _spent = 0.0
+    with _budget_lock:
+        _call_times.clear()
+
+
+def _reserve_call() -> bool:
+    """Reserve the existing per-process ceiling for a rolling 24-hour window.
+
+    Failed network requests retain their reservation. A lock prevents concurrent
+    requests from spending the same slot. The worker also has its durable ledger
+    budget; this guard never raises that budget or the existing five-cent ceiling.
+    """
+
+    with _budget_lock:
+        now = time.monotonic()
+        cutoff = now - BUDGET_WINDOW_SECONDS
+        while _call_times and _call_times[0] <= cutoff:
+            _call_times.popleft()
+        next_cost = Decimal(len(_call_times) + 1) * Decimal(str(CALL_USD))
+        if len(_call_times) >= MAX_CALLS or next_cost > Decimal(str(SPEND_CAP_USD)):
+            return False
+        _call_times.append(now)
+        return True
 
 
 def acceptable(text: str) -> bool:
@@ -191,40 +221,11 @@ def _piece(text: str) -> list[str]:
 
 
 def _complete(system: str, user: str, transport) -> Completion:
-    if transport is not None:
-        status, payload = transport(system, user)
-    else:
-        key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-        if not key:
-            raise ClaudeError("missing_key")
-        body = json.dumps(
-            {
-                "model": _model_name(),
-                "max_tokens": 32,
-                "system": system,
-                "messages": [{"role": "user", "content": user}],
-            }
-        ).encode()
-        request = urllib.request.Request(
-            ANTHROPIC_URL,
-            data=body,
-            headers={
-                "content-type": "application/json",
-                "anthropic-version": "2023-06-01",
-                "x-api-key": key,
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=8) as response:
-                status = response.status
-                payload = json.loads(response.read().decode("utf-8", "replace"))
-        except urllib.error.HTTPError as exc:
-            raise ClaudeError(f"HTTPError:{exc.code}") from None
-        except urllib.error.URLError:
-            raise ClaudeError("URLError") from None
-        except TimeoutError:
-            raise ClaudeError("TimeoutError") from None
+    # This seam exists only for injected test transports. Every real request
+    # passes through stream_converse and its committed budget reservation.
+    if transport is None:
+        raise ClaudeError("transport_required")
+    status, payload = transport(system, user)
     if status != 200 or not isinstance(payload, dict):
         raise ClaudeError(f"HTTPError:{status}")
     return _from_payload(payload)
@@ -335,13 +336,13 @@ def _finish(done: Completion, *, networked: bool, transport) -> Speech:
     )
 
 
-def stream_converse(code: str, user: str, *, facts: str, transport=None):
+def _stream_converse(code: str, user: str, *, facts: str, transport=None):
     """Yield `("chunk", text)` then `("final", Speech)`.
 
     `model_generated` is set only when the response includes a provider message id.
     """
 
-    global _cached, _calls, _spent
+    global _cached
     if transport is None and not credential_present():
         yield ("final", _offline("missing_key", networked=False))
         return
@@ -356,11 +357,9 @@ def stream_converse(code: str, user: str, *, facts: str, transport=None):
             yield ("chunk", piece)
         yield ("final", _finish(done, networked=False, transport=transport))
         return
-    if _calls >= MAX_CALLS or _spent >= SPEND_CAP_USD:
+    if not _reserve_call():
         yield ("final", _offline("budget_exhausted", networked=False))
         return
-    _calls += 1
-    _spent += CALL_USD
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not key:
         yield ("final", _offline("missing_key", networked=False))
@@ -460,11 +459,39 @@ def stream_converse(code: str, user: str, *, facts: str, transport=None):
     yield ("final", _finish(done, networked=True, transport=None))
 
 
-def converse(code: str, user: str, *, facts: str, transport=None) -> Speech:
+def stream_converse(code: str, user: str, *, facts: str, transport=None, db: Session | None = None):
+    """Guard every real request with a committed shared budget reservation."""
+
+    from veytrix_api.language_status import BudgetUnavailable, finish_attempt, reserve_attempt
+
+    if transport is not None or not credential_present():
+        yield from _stream_converse(code, user, facts=facts, transport=transport)
+        return
+    try:
+        reservation = reserve_attempt(db, code, _model_name())
+    except BudgetUnavailable as exc:
+        yield ("final", _offline(exc.reason, networked=False))
+        return
+    finished = False
+    try:
+        for kind, payload in _stream_converse(code, user, facts=facts):
+            if kind == "final" and isinstance(payload, Speech):
+                recorded = finish_attempt(reservation, payload)
+                finished = True
+                payload = replace(payload, budget_reserved=True, status_recorded=recorded)
+            yield (kind, payload)
+    finally:
+        if not finished:
+            finish_attempt(reservation, _offline("request_interrupted", networked=True))
+
+
+def converse(
+    code: str, user: str, *, facts: str, transport=None, db: Session | None = None
+) -> Speech:
     """One founder reply. Failure stays simulated and must not be stored as Claude."""
 
     final: Speech | None = None
-    for kind, payload in stream_converse(code, user, facts=facts, transport=transport):
+    for kind, payload in stream_converse(code, user, facts=facts, transport=transport, db=db):
         if kind == "final" and isinstance(payload, Speech):
             final = payload
     if final is None:
@@ -472,49 +499,15 @@ def converse(code: str, user: str, *, facts: str, transport=None) -> Speech:
     return final
 
 
-def speak(code: str, transport=None) -> Speech:
+def speak(code: str, transport=None, *, db: Session | None = None) -> Speech:
     """Shared provider. Role text differs. No desk receives a trading tool."""
 
-    status = probe(transport)
-    if not status.connected:
-        return Speech(
-            origin="simulated",
-            text=mock_line(code),
-            claude="disconnected",
-            connected=False,
-            error_class=status.error_class,
-        )
     role = _ROLE.get(code, "You are a research desk. You do not trade.")
-    try:
-        done = _complete(
-            f"{role} {_COMMON}",
-            "State your current paper-research task in one English sentence.",
-            transport,
-        )
-    except ClaudeError as exc:
-        return Speech(
-            origin="simulated",
-            text=mock_line(code),
-            claude="disconnected",
-            connected=False,
-            error_class=exc.error_class,
-        )
-    if not done.provider_message_id:
-        return Speech(
-            origin="simulated",
-            text=mock_line(code),
-            claude="disconnected",
-            connected=False,
-            error_class="missing_provider_id",
-        )
-    return Speech(
-        origin="model_generated",
-        text=done.text,
-        claude="connected",
-        connected=True,
-        model=done.model or _model_name(),
-        provider_message_id=done.provider_message_id,
-        input_tokens=done.input_tokens,
-        output_tokens=done.output_tokens,
-        chunks=done.chunks,
+    spoken = converse(
+        code,
+        "Introduce your paper-research role in one short English sentence.",
+        facts=role,
+        transport=transport,
+        db=db,
     )
+    return spoken if spoken.origin == "model_generated" else replace(spoken, text=mock_line(code))

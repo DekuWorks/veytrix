@@ -1,12 +1,12 @@
 # Data permissions registry
 
-This lists what Veytrix reads, what it stores, and whether each publisher's terms allow it. Terms were read on 23 December 2026. This is a careful reading, not legal advice.
+This lists what Veytrix reads, what it stores, and the evidence about each publisher's permitted uses. The initial review was on 23 December 2026. The Alpaca paper-data extension and the current Coinbase and Alpaca terms were reviewed again on 30 December 2026. Public technical access is not a claim that every possible use is licensed. This is a careful reading, not legal advice.
 
 **Audience.** Local mode shows data on one machine. Hosted mode shows the same data to one signed-in owner through a private site on Railway. Nobody else has an account, and nothing is republished. The public GitHub Pages copy contains no market data and cannot reach the hosted API.
 
 **Before adding a source,** read that publisher's current terms and add a row here. Do not scrape a site because it has a public page.
 
-## Open questions before the hosted site goes live
+## Account-specific and legacy questions
 
 | Question | Source | State |
 | --- | --- | --- |
@@ -20,6 +20,8 @@ This lists what Veytrix reads, what it stores, and whether each publisher's term
 | --- | --- | --- | --- |
 | Coinbase Exchange public market data | BTC-USD, ETH-USD and SOL-USD tickers, daily bars and 1-minute bars. No key | Personal research display is allowed. One use is not clearly allowed, see below | High for display. Low for the open use |
 | Alpaca market data, free Basic plan, IEX feed | Daily AAPL and SPY bars for STOCK-01, ETF-01 and MAC-01. Paper keys | Personal, non-commercial use is allowed. No redistribution | Medium. The governing agreement is not confirmed |
+| Alpaca public historical crypto, US feed | Closed 5-minute BTC/USD, ETH/USD and SOL/USD candles for the experimental personal paper ledger; source `alpaca-crypto-us` | Official API documentation permits access without authentication. The owner requested private personal paper simulation; no redistribution or model-prompt use is added. Product terms still apply | High for technical access; no blanket claim about additional uses |
+| Alpaca IEX via the new paper adapter | Closed daily AAPL and SPY OHLCV for the same experimental paper ledger; source `alpaca-iex` | Requires the owner's paper key pair and remains limited to IEX; account-specific agreements and entitlements apply | Technical path implemented; no credential or entitlement inferred from code |
 | SEC EDGAR | Recent 10-K, 10-Q and 8-K filings for Apple, Microsoft and NVIDIA. No key | Free to reuse, with a declared contact and at most 10 requests a second | High |
 | USGS earthquake feed | The Worldview page loads it in the browser. Not stored | Not reviewed in this pass | Not rated |
 | Synthetic SAMPLE | Example chart. Source id `synthetic-sample` | Invented by this repository. It is not a market price | High |
@@ -31,9 +33,10 @@ This lists what Veytrix reads, what it stores, and whether each publisher's term
 | --- | --- | --- |
 | Coinbase | `paper_fills`: the BTC-USD daily close when the CRYPTO-01 rule fires. `desk_runs`: the bar date. `paper_positions` and `paper_size_journal`: the entry price, which starts as the Coinbase last trade, and figures worked out from it. `audit_events`: the share count | No stored value |
 | Alpaca | `desk_runs`: the bar date for STOCK-01 and ETF-01. The worker does not store their prices. If MAC-01 runs, `mac01_signals` stores the AAPL close and four averages, and `mac01_orders` stores fill prices | The date of the last SPY bar. No price |
+| Alpaca, new experimental paper ledger | `paper_analyses`: completed-candle date, support/resistance and candidate levels; `paper_book_positions` and `paper_trades`: simulated entry/exit prices and associated paper amounts; `paper_accounts`: the simulated book totals | The adapter and analysis have no model integration. Candles, levels and derived paper amounts must remain outside Claude prompts; role reports use deterministic records |
 | SEC EDGAR | `source_events`: ticker, company, form type, filing date, acceptance time and a link. No filing text | The filing title, such as "AAPL Apple 8-K filed 2026-12-18" |
 
-Tickers and chart bars are held in memory for up to 15 minutes and are not stored.
+Tickers and chart bars are held in memory for up to 15 minutes and are not stored. The new paper adapter holds crypto candles for 60 seconds and equity candles for 15 minutes; its callers persist the paper observations and ledger values listed above, not a wholesale candle archive.
 
 How the last column was checked: on 23 December 2026, recognisable values were put in every table above. All ten desks were then asked to report, and the worker ran a research task. None of the 43 captured prompts held a price, a share count or a MAC-01 value.
 
@@ -79,6 +82,23 @@ The terms do not say whether prices may be stored.
 
 ## Alpaca
 
+### Personal paper-data extension, 30 December 2026
+
+The new `PaperMarketFeed` in `services/market-data/veytrix_market/equity_bars.py` reads only `data.alpaca.markets`. It never calls a trading host, imports a broker client, submits an order, or accepts an arbitrary URL. The existing `EquityBars` and MAC-01 paths are unchanged.
+
+- **Public crypto:** the Market Data API overview explicitly excludes historical crypto from the authentication requirement. The historical-bars reference documents the US location and 5-minute aggregation. A bounded read-only probe on 30 December returned HTTP 200 and current candles for BTC/USD, ETH/USD and SOL/USD. The adapter deliberately omits authentication headers on this path, even when equity credentials exist. Sources: https://docs.alpaca.markets/us/docs/about-market-data-api and https://docs.alpaca.markets/us/reference/cryptobars-1.
+- **Equities:** AAPL and SPY use `feed=iex`, `timeframe=1Day` and only `ALPACA_PAPER_API_KEY` / `ALPACA_PAPER_SECRET_KEY`. Missing keys or a provider 401/403 remain explicit unavailable results. Basic includes real-time IEX, not consolidated all-exchange coverage. The new daily-bar rule is not an intraday equity strategy. Sources: https://docs.alpaca.markets/us/docs/about-market-data-api and https://docs.alpaca.markets/us/reference/stockbars.
+- **Paper scope:** Alpaca's paper-trading documentation describes simulation on real-time quotes, including crypto, with separate paper credentials and a paper endpoint. Veytrix's new ledger is a local simulation and does not submit even an Alpaca paper order. Public API availability, a successful request, and the owner's instruction do not declare a new data entitlement on the owner's behalf. Source: https://docs.alpaca.markets/us/docs/paper-trading.
+- **Terms distinction:** the current Master Market Data Services User Agreement is dated 19 October 2026 and linked by https://alpaca.markets/disclosures/market-data. Section 2(b) leaves brokerage-linked Basic/Pro data under the brokerage agreements until Alpaca gives notice otherwise. Sections 6(b), 8(a) and 9(c), when that agreement applies, limit use to authorized and declared purposes. Its Non-Display Use definition includes automated trading, pricing, valuation and risk management. Which agreement applies to an existing account cannot be established by inspecting the repository or the names of its environment variables. The implementation therefore does not invent an additional mandatory legal-confirmation flag; it preserves the owner's private paper scope and actual provider access boundaries. An account or product-specific restriction still must be respected when known.
+
+No new Coinbase algorithm, valuation, or P&L path is introduced. The prior Coinbase questions below remain open for legacy code; the new paper ledger's source identifiers are Alpaca-specific and must not be silently replaced with Coinbase or synthetic data.
+
+`SR-CANDLE-01` is a separately named experimental observation rule, not a replacement for MAC-01 or evidence of profitable performance. It uses 50 closed context candles followed by a closed bullish rejection and confirmation. Prior 20-candle support/resistance excludes those two setup candles; context SMA20/50 classifies trend. A candidate must clear stop-distance, support-distance and resistance-room checks for a 2R target. Synthetic tests verify these mechanics, completed-candle filtering, stale/gapped data refusal and absence of future-candle influence. They do not establish expected returns or realistic execution. The analysis's confirmation-close entry is a reference price; the consuming paper ledger must state its subsequent fill timing and fee/slippage assumptions.
+
+The adapter bounds each response to 1 MB, requests at most three 120-bar pages, caches successes (60 seconds crypto / 15 minutes equities), backs off failures for five minutes, and refuses redirects. It does not forward prices to a language model. Daily candles are held until at least 24 hours after their start and the next New York midnight, avoiding incomplete current-session bars without guessing a holiday or early-close calendar.
+
+### Account agreements reviewed
+
 Two sets of terms exist, and which one applies depends on the account.
 
 **1. Brokerage terms.** These cover the Basic plan when it comes with an Alpaca brokerage account.
@@ -100,7 +120,7 @@ Two sets of terms exist, and which one applies depends on the account.
 
 The Basic plan is free for paper accounts and allows 200 historical calls a minute: https://docs.alpaca.markets/us/docs/about-market-data-api. The worker makes two calls every 15 minutes.
 
-**Owner to do:** check which agreement the account accepted. If it is the second, declare automated personal use.
+**Account-specific follow-up:** check which agreement the account accepted and what uses its data product permits. If the second agreement applies, its Use Declaration requirements apply to automated personal use. This is not evidence that a new confirmation flag is required for the documented public historical-crypto API.
 
 ## SEC EDGAR
 

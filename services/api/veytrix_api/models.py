@@ -785,6 +785,7 @@ class ModelCallRow(Base):
         Numeric(6, 4), nullable=False, default=Decimal(0)
     )
     error_class: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    credential_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -1147,3 +1148,174 @@ class ConversationSummaryRow(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class PaperAccountRow(Base):
+    """Independent simulated cash book. Never a broker balance or money account."""
+
+    __tablename__ = "paper_accounts"
+    __table_args__ = (
+        CheckConstraint("mode = 'internal_paper'", name="ck_paper_accounts_mode"),
+        CheckConstraint(
+            "cash >= 0 AND starting_cash > 0 AND fees >= 0", name="ck_paper_accounts_cash"
+        ),
+        {"schema": "private"},
+    )
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(24), nullable=False, default="internal_paper")
+    starting_cash: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    cash: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    realized_pnl: Mapped[Decimal] = mapped_column(Money(), nullable=False, default=Decimal(0))
+    fees: Mapped[Decimal] = mapped_column(Money(), nullable=False, default=Decimal(0))
+    paused: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    day_key: Mapped[date] = mapped_column(Date, nullable=False)
+    week_key: Mapped[date] = mapped_column(Date, nullable=False)
+    day_equity: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    week_equity: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    day_halted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    week_halted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PaperBookPositionRow(Base):
+    __tablename__ = "paper_book_positions"
+    __table_args__ = (
+        CheckConstraint(
+            "quantity > 0 AND entry_price > 0 AND stop_price > 0 "
+            "AND stop_price < entry_price AND target_price > entry_price AND entry_fee >= 0",
+            name="ck_paper_positions_values",
+        ),
+        Index("ix_paper_positions_open", "closed_at", "agent_code", "symbol"),
+        {"schema": "private"},
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_id: Mapped[str] = mapped_column(
+        String(24), ForeignKey("private.paper_accounts.id"), nullable=False
+    )
+    agent_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(24), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
+    source_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    entry_price: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    stop_price: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    target_price: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    entry_fee: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    mark_price: Mapped[Decimal | None] = mapped_column(Money(), nullable=True)
+    mark_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_bar_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PaperTradeRow(Base):
+    """Append-only simulation fills, including fees and net realized P&L on exits."""
+
+    __tablename__ = "paper_trades"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_paper_trades_idempotency"),
+        CheckConstraint("side IN ('buy', 'sell')", name="ck_paper_trades_side"),
+        CheckConstraint("quantity > 0 AND price > 0 AND fee >= 0", name="ck_paper_trades_values"),
+        Index("ix_paper_trades_created", "created_at"),
+        {"schema": "private"},
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_id: Mapped[str] = mapped_column(
+        String(24), ForeignKey("private.paper_accounts.id"), nullable=False
+    )
+    position_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("private.paper_book_positions.id"), nullable=False
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    agent_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(24), nullable=False)
+    side: Mapped[str] = mapped_column(String(4), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    price: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    fee: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    realized_pnl: Mapped[Decimal] = mapped_column(Money(), nullable=False)
+    reason: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    bar_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class PaperAnalysisRow(Base):
+    __tablename__ = "paper_analyses"
+    __table_args__ = (
+        UniqueConstraint("agent_code", "symbol", "timeframe", name="uq_paper_analyses_desk_symbol"),
+        {"schema": "private"},
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    symbol: Mapped[str] = mapped_column(String(24), nullable=False)
+    timeframe: Mapped[str] = mapped_column(String(8), nullable=False)
+    source_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    data_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    summary: Mapped[str] = mapped_column(String(1000), nullable=False)
+    details: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"), nullable=False)
+    pending: Mapped[dict | None] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), nullable=True
+    )
+
+
+class PaperDeskRow(Base):
+    __tablename__ = "paper_desks"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('idle', 'running', 'blocked', 'paused', 'failed')",
+            name="ck_paper_desks_state",
+        ),
+        {"schema": "private"},
+    )
+    agent_code: Mapped[str] = mapped_column(String(32), primary_key=True)
+    job_kind: Mapped[str] = mapped_column(String(48), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), nullable=False)
+    heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    data_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    block_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    latest_result_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    latest_summary: Mapped[str] = mapped_column(String(1000), nullable=False)
+
+
+class PaperEventRow(Base):
+    __tablename__ = "paper_events"
+    __table_args__ = (
+        UniqueConstraint("fingerprint", name="uq_paper_events_fingerprint"),
+        Index("ix_paper_events_occurred", "occurred_at"),
+        {"schema": "private"},
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    summary: Mapped[str] = mapped_column(String(1000), nullable=False)
+    details: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(200), nullable=False)
+
+
+class PaperBrokerStatusRow(Base):
+    """Read-only account verification written by the separate paper-only CLI service."""
+
+    __tablename__ = "paper_broker_status"
+    __table_args__ = (
+        CheckConstraint("id = 'alpaca-paper'", name="ck_paper_broker_provider"),
+        CheckConstraint(
+            "state IN ('connected', 'disconnected', 'error', 'not_configured')",
+            name="ck_paper_broker_state",
+        ),
+        {"schema": "private"},
+    )
+    id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    state: Mapped[str] = mapped_column(String(24), nullable=False)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    account_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    trading_blocked: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    error_class: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    details: Mapped[dict] = mapped_column(JSON().with_variant(JSONB, "postgresql"), nullable=False)

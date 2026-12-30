@@ -53,6 +53,13 @@ def test_metadata_matches_the_baseline_tables() -> None:
         "private.message_events",
         "private.agent_presence",
         "private.conversation_summaries",
+        "private.paper_accounts",
+        "private.paper_book_positions",
+        "private.paper_trades",
+        "private.paper_analyses",
+        "private.paper_desks",
+        "private.paper_events",
+        "private.paper_broker_status",
     }
     instruments = Base.metadata.tables["instruments"]
     assert {
@@ -576,6 +583,13 @@ def test_alembic_upgrade_on_postgres_16(monkeypatch: pytest.MonkeyPatch) -> None
         "owner_sso_challenges": (True, True),
         "owner_sms_sends": (True, True),
         "paper_fills": (True, True),
+        "paper_accounts": (True, True),
+        "paper_book_positions": (True, True),
+        "paper_trades": (True, True),
+        "paper_analyses": (True, True),
+        "paper_desks": (True, True),
+        "paper_events": (True, True),
+        "paper_broker_status": (True, True),
         "research_tasks": (True, True),
         "signal_audits": (True, True),
         "task_events": (True, True),

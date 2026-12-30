@@ -61,7 +61,7 @@ describe("portfolio page", () => {
     vi.mocked(apiGet).mockResolvedValue({ positions: [] });
     renderPortfolio();
 
-    expect(await screen.findByText("No paper positions recorded yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No sizing plans saved yet.")).toBeInTheDocument();
     expect(screen.getByText(/not a brokerage position/)).toBeInTheDocument();
     expect(screen.getByText(/No order is sent/)).toBeInTheDocument();
     expect(vi.mocked(apiGet)).toHaveBeenCalledWith("/api/v1/portfolio/positions");
@@ -95,7 +95,7 @@ describe("portfolio page", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
 
-    expect(await screen.findByText("No paper positions recorded yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No sizing plans saved yet.")).toBeInTheDocument();
     expect(vi.mocked(apiDelete)).toHaveBeenCalledWith("/api/v1/portfolio/positions/paper-1");
   });
 
@@ -125,7 +125,7 @@ describe("portfolio page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Paper positions are unavailable. No row was invented.",
     );
-    expect(screen.queryByText("No paper positions recorded yet.")).not.toBeInTheDocument();
+    expect(screen.queryByText("No sizing plans saved yet.")).not.toBeInTheDocument();
   });
 
   it("refreshes the mark from the next print", async () => {

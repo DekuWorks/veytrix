@@ -11,6 +11,8 @@ import {
 import { DATABASE, PROFIT_HIDDEN, WHERE } from "../content";
 import { printStatus } from "../market/freshness";
 import { distanceToStop, formatUsd } from "../paper/positions";
+import { PaperAccountPanel } from "../paper/PaperOperations";
+import { usePaperOperations } from "../paper/usePaperOperations";
 
 const TICKER_MS = 2_000;
 
@@ -73,6 +75,7 @@ function rowMark(mark: MarkState | undefined) {
 }
 
 export function PortfolioPage() {
+  const operations = usePaperOperations();
   const [list, setList] = useState<ListState>({ status: "loading" });
   const [removeNote, setRemoveNote] = useState<string | null>(null);
   const [marks, setMarks] = useState<Partial<Record<CoinbaseProduct, MarkState>>>({});
@@ -166,11 +169,15 @@ export function PortfolioPage() {
     <div className="vx-page">
       <div>
         <h1 className="vx-title">Portfolio</h1>
-        <p className="vx-lede">
+        <p className="vx-lede">Follow your internal simulated account, its recorded fills, and your saved sizing plans.</p>
+      </div>
+      <PaperAccountPanel model={operations} />
+      <section className="po-stack" aria-labelledby="saved-sizing-plans">
+        <h2 id="saved-sizing-plans" className="vx-section-title">Saved sizing plans</h2>
+        <p className="po-note">
           Paper records stored in {HOSTED_BUILD ? DATABASE : `${DATABASE} ${WHERE}`}. Each row is a saved size, not a
           fill and not a brokerage position. No order is sent.
         </p>
-      </div>
       {removeNote ? <p className="vx-alert">{removeNote}</p> : null}
       {list.status === "loading" ? <p className="text-sm text-muted">Loading paper positions.</p> : null}
       {list.status === "unavailable" ? (
@@ -179,7 +186,7 @@ export function PortfolioPage() {
         </p>
       ) : null}
       {list.status === "ready" && positions.length === 0 ? (
-        <p className="text-sm text-muted">No paper positions recorded yet.</p>
+        <p className="text-sm text-muted">No sizing plans saved yet.</p>
       ) : null}
       {list.status === "ready" && positions.length > 0 ? (
         <p className="text-sm text-muted">{PROFIT_HIDDEN}</p>
@@ -263,6 +270,7 @@ export function PortfolioPage() {
           })}
         </ul>
       ) : null}
+      </section>
     </div>
   );
 }

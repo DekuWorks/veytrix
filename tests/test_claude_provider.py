@@ -1,7 +1,10 @@
 """The shared desk model stays simulated until a Claude probe succeeds."""
 
 import ast
+import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -184,3 +187,60 @@ def test_provider_has_no_trading_imports() -> None:
     source = path.read_text(encoding="utf-8")
     assert '"tools"' not in source
     assert "Mac01Engine" not in source
+
+
+def test_network_budget_expires_after_rolling_24_hours(monkeypatch: pytest.MonkeyPatch) -> None:
+    from veytrix_api import claude_provider as provider
+
+    clock = [1_000_000.0]
+    requests = []
+    monkeypatch.setattr(provider, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-a-real-secret")
+
+    def unavailable(request, *, timeout):
+        requests.append(request)
+        raise urllib.error.URLError("mock outage")
+
+    monkeypatch.setattr(provider.urllib.request, "urlopen", unavailable)
+
+    def attempt():
+        # Exercise the process guard separately from the real-Postgres shared
+        # reservation tests in test_language_status.py.
+        return next(
+            value
+            for kind, value in provider._stream_converse(
+                "RESEARCH-01", "Status", facts="Stored note count is zero."
+            )
+            if kind == "final"
+        )
+
+    for index in range(5):
+        clock[0] = 1_000_000.0 + index
+        spoken = attempt()
+        assert spoken.error_class == "URLError"
+        assert spoken.networked is True
+    denied = attempt()
+    assert denied.error_class == "budget_exhausted"
+    assert denied.networked is False
+    assert len(requests) == 5
+    clock[0] = 1_000_000.0 + provider.BUDGET_WINDOW_SECONDS - 1
+    assert provider._reserve_call() is False
+    clock[0] += 1
+    allowed = attempt()
+    assert allowed.networked is True
+    assert len(requests) == 6
+    # Only the oldest reservation expired; this is not a full daily reset.
+    assert provider._reserve_call() is False
+    assert provider.SPEND_CAP_USD == 0.05
+    assert provider.MAX_CALLS == 6
+
+
+def test_concurrent_requests_share_the_existing_five_cent_ceiling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from veytrix_api import claude_provider as provider
+
+    monkeypatch.setattr(provider, "time", SimpleNamespace(monotonic=lambda: 1_000_000.0))
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        allowed = list(executor.map(lambda _: provider._reserve_call(), range(30)))
+    assert sum(allowed) == 5

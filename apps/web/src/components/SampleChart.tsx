@@ -260,7 +260,7 @@ export function SampleChart({
       <figcaption className="mb-3 text-sm text-muted">{caption}</figcaption>
       <div
         ref={containerRef}
-        role="img"
+        role="group"
         aria-label={label}
         className="h-96 w-full overflow-hidden rounded-md border border-line bg-panel"
       />

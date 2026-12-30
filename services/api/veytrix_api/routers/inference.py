@@ -1,13 +1,16 @@
-"""Model routing posture. This route does not call a model or place an order."""
+"""Read-only model posture and an authenticated, bounded connectivity probe."""
 
 from __future__ import annotations
 
 from decimal import Decimal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
-from veytrix_api.claude_provider import probe
+from veytrix_api.db import get_db
+from veytrix_api.language_status import language_state, run_probe
 from veytrix_api.model_router import PERSONAS, RouteDecision, route_task
 from veytrix_api.settings import Settings
 
@@ -37,6 +40,17 @@ class LanguagePosture(BaseModel):
     alpaca_paper: str = "disconnected"
     live: str = "disabled"
     error_class: str | None = None
+    last_verified_at: str | None = None
+    last_attempt_at: str | None = None
+    model: str | None = None
+    estimated_reserved_usd_24h: Decimal = Decimal(0)
+    estimated_budget_usd_24h: Decimal = Decimal("0.05")
+    budget_remaining_calls: int = 0
+    alpaca_checked_at: str | None = None
+    alpaca_error_class: str | None = None
+    probe_performed: bool = False
+    probe_error_class: str | None = None
+    probe_skipped_reason: str | None = None
     execution_permitted: bool = False
     order_submitted: bool = False
 
@@ -90,17 +104,26 @@ def inference_posture(request: Request) -> InferencePosture:
 
 
 @router.get("/language", response_model=LanguagePosture)
-def language_posture() -> LanguagePosture:
-    """Report the shared model. Does not call Claude when the key is absent."""
+def language_posture(db: Session = Depends(get_db)) -> LanguagePosture:
+    """Read shared evidence for the current key. GET never calls a provider."""
 
-    status = probe()
-    return LanguagePosture(
-        claude=status.claude,
-        connected=status.connected,
-        credential_present=status.credential_present,
-        speech_origin=status.speech_origin,
-        error_class=status.error_class,
-    )
+    try:
+        return LanguagePosture(**language_state(db))
+    except SQLAlchemyError:
+        raise HTTPException(status_code=503, detail="Provider status is unavailable.") from None
+
+
+@router.post("/language/probe", response_model=LanguagePosture)
+def language_probe(db: Session = Depends(get_db)) -> LanguagePosture:
+    """Existing owner authentication and same-origin write checks apply."""
+
+    try:
+        result = run_probe(db)
+        db.commit()
+        return LanguagePosture(**result)
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="Provider status is unavailable.") from None
 
 
 @router.post("/route", response_model=InferenceResponse)

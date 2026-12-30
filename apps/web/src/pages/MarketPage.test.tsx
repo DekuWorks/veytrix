@@ -184,7 +184,7 @@ describe("market page", () => {
 
     const alerts = await screen.findAllByRole("alert");
     expect(alerts.some((node) => /unavailable/i.test(node.textContent ?? ""))).toBe(true);
-    expect(screen.queryByRole("img", { name: /candlestick/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /candlestick/i })).not.toBeInTheDocument();
     expect(chartMock.addSeries).not.toHaveBeenCalled();
   });
 
@@ -201,7 +201,7 @@ describe("market page", () => {
     expect(screen.getAllByText(/As of 2026-11-08T03:59:08Z/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/No order is sent/).length).toBeGreaterThan(0);
     expect(
-      screen.getByRole("img", {
+      screen.getByRole("group", {
         name: /1-minute candlestick chart from Coinbase/i,
       }),
     ).toBeInTheDocument();
@@ -213,7 +213,8 @@ describe("market page", () => {
     expect(screen.getByRole("button", { name: "ETH-USD" })).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("button", { name: "SOL-USD" })).toHaveAttribute("aria-pressed", "false");
     const paths = vi.mocked(apiGet).mock.calls.map(([path]) => path);
-    expect(paths.every((path) => path.includes("/BTC-USD/"))).toBe(true);
+    expect(paths.filter((path) => path.startsWith("/api/v1/market/")).every((path) => path.includes("/BTC-USD/"))).toBe(true);
+    expect(paths).toContain("/api/v1/paper/operations");
     expect(paths.some((path) => path.includes("interval=1m"))).toBe(true);
     expect(paths.some((path) => path.includes("interval=1d"))).toBe(true);
   });
@@ -311,7 +312,7 @@ describe("market page", () => {
     expect(screen.getByText("$3,180.00")).toBeInTheDocument();
     expect(screen.getAllByText(/No order is sent/).length).toBeGreaterThan(0);
     expect(
-      screen.getByRole("img", {
+      screen.getByRole("group", {
         name: /ETH-USD 1-minute candlestick chart from Coinbase/i,
       }),
     ).toBeInTheDocument();
@@ -346,7 +347,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     const line = chartMock.recorded.filter((item) => item.definition === LineSeries);
     const candles = chartMock.recorded.filter((item) => item.definition === CandlestickSeries);
     expect(candles.length).toBeGreaterThan(0);
@@ -378,7 +379,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     const candles = chartMock.recorded.find((item) => item.definition === CandlestickSeries);
     expect(candles?.data).toHaveLength(19);
     expect(chartMock.recorded.some((item) => item.definition === LineSeries)).toBe(false);
@@ -447,7 +448,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     await waitFor(() => {
       const histogram = chartMock.recorded.find((item) => item.definition === HistogramSeries);
       const candles = chartMock.recorded.find((item) => item.definition === CandlestickSeries);
@@ -468,7 +469,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Last trade")).toEqual([
       expect.objectContaining({ price: 75764.49, title: "Last trade", color: "#7aa2ff" }),
     ]);
@@ -495,7 +496,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(screen.getByText("$75,805.98")).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Last trade")).toEqual([]);
     expect(chartMock.priceLines.some((line) => line.price === 75805.98)).toBe(false);
@@ -530,13 +531,13 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /BTC-USD 1-minute candlestick chart/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /BTC-USD 1-minute candlestick chart/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Last trade")).toEqual([
       expect.objectContaining({ price: 75764.49, title: "Last trade" }),
     ]);
     fireEvent.click(screen.getByRole("button", { name: "ETH-USD" }));
 
-    expect(await screen.findByRole("img", { name: /ETH-USD 1-minute candlestick chart/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /ETH-USD 1-minute candlestick chart/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Last trade")).toEqual([
       expect.objectContaining({ price: 2230.1, title: "Last trade" }),
     ]);
@@ -551,7 +552,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Previous close")).toEqual([
       expect.objectContaining({ price: 75000, title: "Previous close", color: "#e36ad4" }),
     ]);
@@ -582,7 +583,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(screen.getByText("$75,767.33")).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Previous close")).toEqual([]);
     expect(chartMock.priceLines.some((line) => line.price === 75767.33)).toBe(false);
@@ -620,7 +621,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /BTC-USD 1-minute candlestick chart/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /BTC-USD 1-minute candlestick chart/i })).toBeInTheDocument();
     await waitFor(() => {
       expect(chartMock.priceLines.filter((line) => line.title === "Previous close")).toEqual([
         expect.objectContaining({ price: 75000, title: "Previous close" }),
@@ -628,7 +629,7 @@ describe("market page", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "ETH-USD" }));
 
-    expect(await screen.findByRole("img", { name: /ETH-USD 1-minute candlestick chart/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /ETH-USD 1-minute candlestick chart/i })).toBeInTheDocument();
     await waitFor(() => {
       expect(chartMock.priceLines.filter((line) => line.title === "Previous close")).toEqual([
         expect.objectContaining({ price: 2100, title: "Previous close" }),
@@ -673,7 +674,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Day high")).toEqual([
       expect.objectContaining({ price: 75830.11, title: "Day high", color: "#f97316" }),
     ]);
@@ -713,7 +714,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Day high")).toEqual([
       expect.objectContaining({ price: 75830.11, title: "Day high" }),
     ]);
@@ -745,7 +746,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Day high" || line.title === "Day low")).toEqual(
       [],
     );
@@ -781,7 +782,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Day high")).toEqual([
       expect.objectContaining({ price: 100.5, title: "Day high", color: "#f97316" }),
     ]);
@@ -838,7 +839,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /BTC-USD 1-minute candlestick chart/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /BTC-USD 1-minute candlestick chart/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Day high")).toEqual([
       expect.objectContaining({ price: 75830.11, title: "Day high" }),
     ]);
@@ -847,7 +848,7 @@ describe("market page", () => {
     ]);
     fireEvent.click(screen.getByRole("button", { name: "ETH-USD" }));
 
-    expect(await screen.findByRole("img", { name: /ETH-USD 1-minute candlestick chart/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /ETH-USD 1-minute candlestick chart/i })).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Day high")).toEqual([
       expect.objectContaining({ price: 2300, title: "Day high" }),
     ]);
@@ -882,7 +883,7 @@ describe("market page", () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
     expect(screen.getByText("Daily candles are unavailable. No price was invented.")).toBeInTheDocument();
     expect(chartMock.priceLines.filter((line) => line.title === "Previous close")).toEqual([]);
     expect(chartMock.priceLines.filter((line) => line.title === "Day high")).toEqual([]);
@@ -909,7 +910,7 @@ describe("market page", () => {
         </MemoryRouter>,
       );
 
-      expect(await screen.findByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+      expect(await screen.findByRole("group", { name: /candlestick/i })).toBeInTheDocument();
       expect(chartMock.priceLines.filter((line) => line.title === "Day high")).toEqual([
         expect.objectContaining({ price: 75830.11, title: "Day high" }),
       ]);
@@ -934,7 +935,7 @@ describe("market page", () => {
         expect(chartMock.priceLines.filter((line) => line.title === "Day high")).toEqual([]);
         expect(chartMock.priceLines.filter((line) => line.title === "Day low")).toEqual([]);
       });
-      expect(screen.getByRole("img", { name: /candlestick/i })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: /candlestick/i })).toBeInTheDocument();
       expect(chartMock.priceLines.filter((line) => line.title === "Previous close")).toEqual([
         expect.objectContaining({ price: 75000, title: "Previous close" }),
       ]);
@@ -1036,7 +1037,7 @@ describe("market page", () => {
 
     expect(await screen.findByText("$2,231.49")).toBeInTheDocument();
     expect(screen.queryByText("1-minute candles are unavailable. No price was invented.")).not.toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /ETH-USD 1-minute candlestick chart/i })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /ETH-USD 1-minute candlestick chart/i })).toBeInTheDocument();
     expect(ethMinuteCalls).toBe(2);
   });
 
@@ -1075,7 +1076,7 @@ describe("market page", () => {
     fireEvent.click(screen.getByRole("button", { name: "ETH-USD" }));
 
     expect(await screen.findByText("1-minute candles are unavailable. No price was invented.")).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: /ETH-USD 1-minute candlestick chart/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /ETH-USD 1-minute candlestick chart/i })).not.toBeInTheDocument();
     expect(ethMinuteCalls).toBe(2);
   });
 });

@@ -55,6 +55,10 @@ class Settings(BaseSettings):
         default=False,
         validation_alias=AliasChoices("VEYTRIX_ENABLE_LIVE_BROKER", "veytrix_enable_live_broker"),
     )
+    paper_desks_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("VEYTRIX_PAPER_DESKS_ENABLED", "paper_desks_enabled"),
+    )
     database_url: str = Field(
         default=DEFAULT_DATABASE_URL,
         validation_alias=AliasChoices("DATABASE_URL", "database_url"),

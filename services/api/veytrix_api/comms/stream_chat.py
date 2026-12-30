@@ -68,7 +68,7 @@ def iter_chat_events(
         made = work.report(db, code, brief=False)
         spoken: Speech | None = None
         sent_chunk = False
-        for kind, payload in stream_converse(code, body.content, facts=made.content):
+        for kind, payload in stream_converse(code, body.content, facts=made.content, db=db):
             if kind == "chunk" and isinstance(payload, str) and payload:
                 sent_chunk = True
                 yield sse("chunk", {"text": payload, "sender": code})

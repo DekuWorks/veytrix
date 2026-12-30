@@ -6,6 +6,7 @@ import { AGENT_CODES } from "../api/types";
 import { COMPACT_QUERY } from "../sanctum/useCompactLayout";
 import { COMPACT_VIEW_STORAGE_KEY, SHOTS, VIEW_STORAGE_KEY } from "../sanctum/viewPreference";
 import { SanctumPage } from "./SanctumPage";
+import { operationsFixture } from "../paper/operations.fixture";
 
 vi.mock("../api/client", () => ({
   ApiError: class extends Error {},
@@ -39,6 +40,11 @@ beforeEach(() => {
     removeListener: vi.fn(), dispatchEvent: () => false,
   }));
   vi.mocked(apiGet).mockImplementation((path: string) => {
+    if (path === "/api/v1/paper/operations") {
+      const operations = operationsFixture();
+      operations.desks = AGENT_CODES.map((agent_code, index) => ({ ...operations.desks[0], agent_code, state: index === 0 ? "running" : "idle" }));
+      return Promise.resolve(operations);
+    }
     if (path === "/api/v1/agents") return Promise.resolve({ agents: registry, source: "local_registry", trading_rights: "denied", execution_permitted: false, order_submitted: false });
     if (path === "/api/v1/system/status") return Promise.resolve({ status: "ok", database: "up", trading_mode: "paper", live_broker: "disabled" });
     if (path === "/api/v1/inference/language") return providersAvailable
@@ -100,8 +106,9 @@ describe("compact Sanctum workspace", () => {
     expect(within(connections).getAllByText("connected")).toHaveLength(2);
     expect(within(connections).getByText("AI generated")).toBeInTheDocument();
     expect(within(connections).getByText("disabled")).toBeInTheDocument();
-    expect(within(status).getByText("7 / 10")).toBeInTheDocument();
-    expect(within(status).getByText("Active Tasks").parentElement).toHaveTextContent("1");
+    expect(within(status).getByText("Scheduled desks").parentElement).toHaveTextContent("10");
+    expect(within(status).getByText("Jobs running").parentElement).toHaveTextContent("1");
+    expect(within(status).getByText("Recent work events").parentElement).toHaveTextContent("1");
     expect(within(connections).getByText(/Orders are simulated/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Hide status" }));
     expect(screen.queryByRole("complementary", { name: "Workspace status" })).not.toBeInTheDocument();

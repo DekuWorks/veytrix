@@ -1657,10 +1657,37 @@
       "LanguagePosture": {
         "description": "Shared desk model. No key and no order field.",
         "properties": {
+          "alpaca_checked_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpaca Checked At"
+          },
+          "alpaca_error_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpaca Error Class"
+          },
           "alpaca_paper": {
             "default": "disconnected",
             "title": "Alpaca Paper",
             "type": "string"
+          },
+          "budget_remaining_calls": {
+            "default": 0,
+            "title": "Budget Remaining Calls",
+            "type": "integer"
           },
           "claude": {
             "title": "Claude",
@@ -1685,15 +1712,58 @@
             ],
             "title": "Error Class"
           },
+          "estimated_budget_usd_24h": {
+            "default": "0.05",
+            "title": "Estimated Budget Usd 24H",
+            "type": "string"
+          },
+          "estimated_reserved_usd_24h": {
+            "default": "0",
+            "title": "Estimated Reserved Usd 24H",
+            "type": "string"
+          },
           "execution_permitted": {
             "default": false,
             "title": "Execution Permitted",
             "type": "boolean"
           },
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_verified_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Verified At"
+          },
           "live": {
             "default": "disabled",
             "title": "Live",
             "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
           },
           "order_submitted": {
             "default": false,
@@ -1704,6 +1774,33 @@
             "default": "simulated",
             "title": "Orders",
             "type": "string"
+          },
+          "probe_error_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probe Error Class"
+          },
+          "probe_performed": {
+            "default": false,
+            "title": "Probe Performed",
+            "type": "boolean"
+          },
+          "probe_skipped_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probe Skipped Reason"
           },
           "speech_origin": {
             "title": "Speech Origin",
@@ -3351,6 +3448,20 @@
           "idempotency_key"
         ],
         "title": "OutstandingReservation",
+        "type": "object"
+      },
+      "PaperControl": {
+        "additionalProperties": false,
+        "properties": {
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "paused"
+        ],
+        "title": "PaperControl",
         "type": "object"
       },
       "PaperPositionCreate": {
@@ -7951,7 +8062,7 @@
     },
     "/api/v1/inference/language": {
       "get": {
-        "description": "Report the shared model. Does not call Claude when the key is absent.",
+        "description": "Read shared evidence for the current key. GET never calls a provider.",
         "operationId": "language_posture_api_v1_inference_language_get",
         "responses": {
           "200": {
@@ -7966,6 +8077,28 @@
           }
         },
         "summary": "Language Posture",
+        "tags": [
+          "inference"
+        ]
+      }
+    },
+    "/api/v1/inference/language/probe": {
+      "post": {
+        "description": "Existing owner authentication and same-origin write checks apply.",
+        "operationId": "language_probe_api_v1_inference_language_probe_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguagePosture"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Language Probe",
         "tags": [
           "inference"
         ]
@@ -8269,6 +8402,72 @@
         "summary": "Posture",
         "tags": [
           "paper-swaps"
+        ]
+      }
+    },
+    "/api/v1/paper/control": {
+      "post": {
+        "operationId": "control_api_v1_paper_control_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Control Api V1 Paper Control Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Control",
+        "tags": [
+          "paper operations"
+        ]
+      }
+    },
+    "/api/v1/paper/operations": {
+      "get": {
+        "operationId": "operations_api_v1_paper_operations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Operations Api V1 Paper Operations Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Operations",
+        "tags": [
+          "paper operations"
         ]
       }
     },

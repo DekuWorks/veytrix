@@ -8,6 +8,7 @@ or the swap CLI, and it cannot submit an order.
 from __future__ import annotations
 
 import hashlib
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -17,7 +18,14 @@ from sqlalchemy.orm import Session
 from veytrix_api.comms import facts as fx
 from veytrix_api.comms import roster, safety, store, tasks
 from veytrix_api.comms.envelope import Citation
-from veytrix_api.models import AgentRow, AgentRunRow, ConversationRow, MessageRow, ResearchTaskRow
+from veytrix_api.models import (
+    AgentRow,
+    AgentRunRow,
+    ConversationRow,
+    MessageRow,
+    PaperDeskRow,
+    ResearchTaskRow,
+)
 
 LANGUAGE = "en"
 FLOOR_TITLE = "Floor work"
@@ -36,6 +44,55 @@ JOB: dict[str, str] = {
     "TREASURY-01": "I read paper fills. I cannot move funds.",
     "FUTURES-01": "I read futures labels only. No Topstep account is connected.",
 }
+
+PAPER_JOB_LABELS = {
+    "paper_operations_review": "paper operations review",
+    "crypto_intraday_analysis": "crypto intraday analysis",
+    "equity_daily_analysis": "daily equity analysis",
+    "crypto_market_analysis": "crypto market analysis",
+    "etf_daily_analysis": "daily ETF analysis",
+    "sec_metadata_review": "SEC filing metadata review",
+    "paper_swap_ledger_review": "standalone paper-swap ledger review",
+    "futures_source_readiness": "futures and forex source readiness",
+    "paper_risk_review": "paper risk review",
+    "paper_ledger_reconciliation": "paper account reconciliation",
+}
+_MACHINE_REASON = re.compile(r"^[a-z0-9_]{1,120}$")
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _stamp(moment: datetime | None) -> str | None:
+    if moment is None:
+        return None
+    value = moment.astimezone(UTC) if moment.tzinfo else moment.replace(tzinfo=UTC)
+    return value.isoformat()
+
+
+def _paper_job(db: Session, code: str) -> dict | None:
+    """Only typed schedule metadata may enter a model prompt, never result payloads."""
+
+    row = db.get(PaperDeskRow, code)
+    if row is None:
+        return None
+    heartbeat = row.heartbeat_at
+    heartbeat = heartbeat.astimezone(UTC) if heartbeat.tzinfo else heartbeat.replace(tzinfo=UTC)
+    # Match the operations endpoint and allow time for bounded provider requests.
+    current = 0 <= (_now() - heartbeat).total_seconds() <= 120
+    reason = row.block_reason
+    return {
+        "job_kind": row.job_kind if row.job_kind in PAPER_JOB_LABELS else "scheduled_paper_review",
+        "label": PAPER_JOB_LABELS.get(row.job_kind, "scheduled paper review"),
+        "state": row.state if current else "offline",
+        "heartbeat_fresh": current,
+        "heartbeat_at": _stamp(row.heartbeat_at),
+        "last_success_at": _stamp(row.last_success_at),
+        "next_run_at": _stamp(row.next_run_at),
+        "block_reason": reason if reason and _MACHINE_REASON.fullmatch(reason) else None,
+        "latest_result_id": str(row.latest_result_id) if row.latest_result_id else None,
+    }
 
 
 class Report:
@@ -112,12 +169,28 @@ def report(db: Session, code: str, *, brief: bool = False) -> Report:
     registry = [fact for fact in facts if fact.scope == "registry" and fact.available]
     shown = registry[:1] + own[: 1 if brief else 3]
     assigned = tasks.list_for(db, code)
+    paper_job = _paper_job(db, code)
     untrusted = [fact for fact in own if fact.untrusted]
     lines = [
-        f"{desk.name}, {desk.role}. {_availability(status)} {JOB[desk.code]}",
-        _task_sentence(assigned),
-        _activity(db, code),
+        f"{desk.name}, {desk.role}. {_availability(status)} "
+        + ("I have a recurring paper job." if paper_job else JOB[desk.code]),
+        (
+            _task_sentence(assigned)
+            if assigned or paper_job is None
+            else "No additional ad-hoc research task is assigned."
+        ),
     ]
+    if paper_job:
+        lines.append(
+            f"Recurring job: {paper_job['label']}. Last observed state: {paper_job['state']}. "
+            f"Last successful review: {paper_job['last_success_at'] or 'not recorded'}. "
+            f"Next scheduled review: {paper_job['next_run_at']}. "
+            "A scheduled review is not a trade."
+        )
+        if paper_job["block_reason"]:
+            lines.append(f"Recorded blocker: {paper_job['block_reason'].replace('_', ' ')}.")
+    else:
+        lines.append(_activity(db, code))
     lines.extend(fact.text for fact in untrusted)
     if code == roster.SUPERVISOR and not brief:
         lines.append(_floor_summary(db))
@@ -128,6 +201,9 @@ def report(db: Session, code: str, *, brief: bool = False) -> Report:
     cited = list(shown)
     cited.extend(fact for fact in untrusted if fact not in cited)
     made = Report(content, [fact.citation() for fact in cited], status=status)
+    if paper_job:
+        made.citations.append(Citation(source="paper_desks", ref=code, label=paper_job["label"]))
+        made.meta["paper_job"] = paper_job
     registry_fact = next((fact for fact in facts if fact.key == "registry"), None)
     made.meta["diagnostics"] = {
         "registry_status": status,
@@ -149,6 +225,10 @@ def _floor_summary(db: Session) -> str:
         if code == roster.SUPERVISOR:
             continue
         desk = roster.desk_for(code)
+        paper_job = _paper_job(db, code)
+        if paper_job is not None:
+            bits.append(f"{desk.name}: recurring {paper_job['label']} ({paper_job['state']})")
+            continue
         assigned = tasks.list_for(db, code)
         if assigned:
             bits.append(f"{desk.name}: assigned {assigned[0].subject}")

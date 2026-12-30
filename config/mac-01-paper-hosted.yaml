@@ -1,0 +1,21 @@
+# Separate, paper-only MAC-01 daemon. No live-mode override is accepted by it.
+symbol: AAPL
+strategy: sma_crossover
+strategy_version: mac-01.3
+fast_period: 20
+slow_period: 50
+history_trading_days: 100
+timeframe: 1d
+long_only: true
+allow_short_selling: false
+broker: alpaca_trading_api
+mode: paper
+live_enabled: false
+expected_account_number: ""
+submit_orders: true
+max_notional_per_trade: "100.00"
+max_position_notional: "100.00"
+max_orders_per_day: 2
+daily_loss_cutoff_usd: "20.00"
+kill_switch: false
+data_feed: iex
